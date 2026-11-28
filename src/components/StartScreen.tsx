@@ -1,186 +1,226 @@
+import { useEffect, useState } from 'react';
+import { EGG_OPTIONS, PARTNER_FORMS, STAGE_META } from '../data/gameData';
+import type { SaveGamePayload } from '../types/game';
 import {
-  getDexCompletion,
-  NG_PLUS_GOLD_BONUS,
-  SPECIES_META,
-} from '../data/gameData';
-import type { MetaProgress, SaveGamePayload, SpeciesId } from '../types/game';
-import { MonsterSpriteCanvas } from './PixelSpriteCanvas';
+  EggSpriteCanvas,
+  PartnerSpriteCanvas,
+  PixelIconCanvas,
+} from './PixelSpriteCanvas';
 
 interface StartScreenProps {
-  savedData: SaveGamePayload | null;
-  metaProgress: MetaProgress;
+  savedGame: SaveGamePayload | null;
+  muted: boolean;
+  onToggleMute: () => void;
   onContinue: () => void;
+  onHatchNextEggFromTitle: () => void;
   onStartNew: () => void;
-  onStartNewGamePlus: () => void;
   onOpenImport: () => void;
 }
 
-const SHOWCASE_SPECIES: { species: SpeciesId; isVariant: boolean }[] = [
-  { species: 'mocorin', isVariant: false },
-  { species: 'gaodon', isVariant: false },
-  { species: 'fukuron', isVariant: true },
-  { species: 'kabutos', isVariant: false },
-];
-
 export function StartScreen({
-  savedData,
-  metaProgress,
+  savedGame,
+  muted,
+  onToggleMute,
   onContinue,
+  onHatchNextEggFromTitle,
   onStartNew,
-  onStartNewGamePlus,
   onOpenImport,
 }: StartScreenProps) {
-  const dexStats = getDexCompletion(metaProgress.dex);
-  const canStartNewGamePlus =
-    Boolean(savedData) ||
-    metaProgress.hasClearedOnce ||
-    dexStats.registered > 0 ||
-    metaProgress.unlockedAchievements.length > 0;
-  const nextLoopNumber = Math.max(2, metaProgress.playthroughCount + 1);
+  const [tick, setTick] = useState(0);
+  const [confirmNew, setConfirmNew] = useState(false);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((t) => (t + 1) % 4), 520);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const pose = tick % 2 === 0 ? 'walk1' : 'walk2';
+  const savedForm = savedGame ? PARTNER_FORMS[savedGame.partner.formId] : null;
+  const homeCount = savedGame?.homePartners?.length ?? 0;
+  const canHatchAdditionalEgg =
+    Boolean(savedGame) && (homeCount > 0 || savedGame?.partner.stage === 'mature');
 
   return (
-    <main className="h-full w-full bg-pixel-meadow-dark flex items-center justify-center p-2 overflow-hidden">
-      <div className="w-full max-w-[480px] h-full rpg-window p-3.5 sm:p-5 flex flex-col justify-between items-center text-center gap-2.5 overflow-hidden">
-        {/* Title Banner */}
-        <div className="shrink-0 space-y-1 pt-1">
-          <p className="text-xs sm:text-sm tracking-wider text-[#efe8d8] font-bold">
-            ドット絵モンスター育成シミュレーション
-          </p>
-          <h1 className="text-2xl sm:text-3xl text-[#fffbf0] leading-snug">
-            モンスター牧場 世代記
-          </h1>
-          {metaProgress.titles.length > 0 && (
-            <p className="text-xs sm:text-sm font-bold text-[#ffd866] truncate max-w-full">
-              ★ 獲得称号：{metaProgress.titles.join(' ／ ')}
-            </p>
-          )}
+    <div className="h-full w-full bg-pixel-meadow-dark text-[#fffbf0] flex justify-center overflow-hidden">
+      <div className="w-full max-w-[480px] h-full flex flex-col justify-between p-2.5 sm:p-3 gap-2 overflow-hidden">
+        {/* Top Utility Strip */}
+        <div className="shrink-0 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onOpenImport}
+            className="min-h-[36px] px-3 py-1 text-xs rpg-btn flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <PixelIconCanvas icon="gear" pixelSize={2} />
+            <span>データ読込</span>
+          </button>
+          <button
+            type="button"
+            onClick={onToggleMute}
+            className="min-h-[36px] px-3 py-1 text-xs rpg-btn whitespace-nowrap"
+          >
+            {muted ? '効果音：OFF' : '効果音：ON'}
+          </button>
         </div>
 
-        {/* Muted Pixel Meadow Preview Showcase (absorbs extra vertical height) */}
-        <div className="w-full flex-1 min-h-0 border-3 border-[#4a3826] bg-[#5c734c] px-2.5 py-3 flex flex-col items-center justify-center gap-2 shadow-[inset_0_-10px_0_0_#4a5e3c] overflow-hidden">
-          <div className="grid grid-cols-4 gap-1.5 sm:gap-3 w-full justify-items-center items-end">
-            {SHOWCASE_SPECIES.map((item, idx) => (
-              <div
-                key={item.species}
-                className="flex flex-col items-center gap-1.5 min-w-0 w-full"
-              >
-                <MonsterSpriteCanvas
-                  species={item.species}
-                  isVariant={item.isVariant}
-                  pose="walk1"
-                  animate
-                  pixelSize={2}
-                  flipX={idx >= 2}
-                />
-                <span className="text-xs font-bold text-[#fffbf0] bg-[#24211b] border-2 border-[#e8dfc8] px-1.5 py-0.5 truncate max-w-full">
-                  {SPECIES_META[item.species].name}
+        {/* Main Hero RPG Window */}
+        <div className="rpg-window p-3.5 sm:p-4 flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
+          <div className="text-center space-y-1 shrink-0">
+            <h1 className="text-2xl sm:text-3xl text-[#ffd866] tracking-wider leading-tight">
+              モンスター牧場 きずな記
+            </h1>
+            <p className="text-xs sm:text-sm text-[#e8dfca]">
+              たまごから生まれた大切な相棒と、ずっと一緒に暮らす育成牧場
+            </p>
+            {savedGame?.isGrandChampion && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-[#3b2f16] border border-[#ffd866] text-xs font-bold text-[#ffd866]">
+                <PixelIconCanvas icon="crown" pixelSize={2} />
+                <span>
+                  クリア済み · {savedGame.championTitle ?? 'きずなのグランドチャンピオン'}
                 </span>
               </div>
-            ))}
+            )}
           </div>
-        </div>
 
-        {/* Subtitle / Meta Record Summary */}
-        <div className="w-full shrink-0 rpg-subbox px-3 py-2 text-center text-xs sm:text-sm text-[#fffbf0] leading-snug space-y-1">
-          <p>モンスターを眺め、育て、配合で世代をつなぐ牧場ライフ</p>
-          {(dexStats.registered > 0 ||
-            metaProgress.unlockedAchievements.length > 0) && (
-            <p className="text-xs text-[#efe8d8] tabular-nums">
-              図鑑{' '}
-              <strong className="text-sm text-[#ffd866]">
-                {dexStats.registered}/{dexStats.total}
-              </strong>
-              （{dexStats.percent}%） · 実績{' '}
-              <strong className="text-sm text-[#9be880]">
-                {metaProgress.unlockedAchievements.length}/10
-              </strong>
-              {metaProgress.hasClearedOnce ? ' · GP到達済' : ''}
+          {/* Animated Egg & Partner Showcase */}
+          <div className="rpg-subbox px-3 py-2.5 shrink-0 flex flex-col items-center gap-2">
+            {savedGame ? (
+              <div className="w-full flex items-center gap-3">
+                <div className="bg-[#384d30] border-2 border-[#7b6f59] p-1.5 shrink-0">
+                  <PartnerSpriteCanvas
+                    formId={savedGame.partner.formId}
+                    bodyColor={savedGame.partner.bodyColor}
+                    pattern={savedGame.partner.pattern}
+                    accessoryId={savedGame.partner.equippedAccessory}
+                    pose={pose}
+                    isSick={savedGame.partner.isSick}
+                    pixelSize={2}
+                  />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-pixel text-lg text-[#fffbf0] truncate">
+                      {savedGame.partner.name}
+                    </span>
+                    <span className="text-xs font-bold text-[#ffd866]">
+                      {STAGE_META[savedGame.partner.stage].shortLabel}·{savedForm?.name}
+                    </span>
+                  </div>
+                  <div className="text-xs text-[#e0d6bf] tabular-nums">
+                    第{savedGame.season}シーズン・{savedGame.day}日目 ／ 資金 {savedGame.coins}G
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs text-[#ffb8cb] font-bold tabular-nums flex-wrap">
+                    <PixelIconCanvas icon="heart" pixelSize={2} />
+                    <span>きずな {Math.round(savedGame.partner.bond)}</span>
+                    <span className="text-[#a89e8a] font-normal">·</span>
+                    <span className="text-[#c5e8a2]">
+                      大会 {savedGame.ladderProgress}/20
+                    </span>
+                    {homeCount > 0 && (
+                      <>
+                        <span className="text-[#a89e8a] font-normal">·</span>
+                        <span className="text-[#ffd866]">おうち {homeCount}匹</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-4 gap-2 w-full justify-items-center py-1">
+                  {EGG_OPTIONS.map((egg, idx) => (
+                    <div key={egg.color} className="flex flex-col items-center gap-1">
+                      <EggSpriteCanvas
+                        eggColor={egg.color}
+                        phase={tick === idx ? 'wobble' : 'idle'}
+                        pixelSize={2}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-[#e0d6bf] text-center">
+                  4つのたまごから1つを選んで、あなただけのパートナーを迎えよう
+                </p>
+              </>
+            )}
+          </div>
+
+          {/* New Save Notice */}
+          <div className="bg-[#1b1814] border-2 border-[#9e7d47] px-2.5 py-1.5 text-center shrink-0">
+            <p className="text-xs font-bold text-[#ffe299] leading-snug">
+              今作から新しいセーブで始まります。前作のデータは引き継げません
             </p>
-          )}
-        </div>
+          </div>
 
-        {/* Start / Continue / NG+ Actions */}
-        <div className="w-full shrink-0 flex flex-col items-center gap-2">
-          {savedData ? (
-            <>
-              <button
-                type="button"
-                onClick={onContinue}
-                className="w-full min-h-[48px] px-6 py-2.5 text-base sm:text-lg rpg-btn-primary whitespace-nowrap"
-              >
-                続きから再開する
-              </button>
-              <div className="w-full rpg-subbox px-2.5 py-1.5 text-xs text-[#efe8d8] tabular-nums">
-                保存：{savedData.playthroughCount}周目・第
-                <strong className="text-sm text-[#fffbf0]">
-                  {savedData.season}
-                </strong>
-                季 ·{' '}
-                <strong className="text-sm text-[#fffbf0]">
-                  {savedData.monsters.length}
-                </strong>
-                体 · 名声{' '}
-                <strong className="text-sm text-[#9be880]">
-                  {savedData.fame}
-                </strong>{' '}
-                ·{' '}
-                <strong className="text-sm text-[#ffd866]">
-                  {savedData.gold}G
-                </strong>
-              </div>
-              <button
-                type="button"
-                onClick={onStartNewGamePlus}
-                className="w-full min-h-[42px] px-4 py-1.5 text-xs sm:text-sm rpg-btn-amber whitespace-nowrap"
-              >
-                {nextLoopNumber}周目をはじめる（図鑑引継／+{NG_PLUS_GOLD_BONUS}G）
-              </button>
-              <div className="w-full grid grid-cols-2 gap-2">
+          {/* Primary Action Buttons */}
+          <div className="space-y-1.5 shrink-0">
+            {savedGame ? (
+              <>
                 <button
                   type="button"
-                  onClick={onStartNew}
-                  className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm rpg-btn whitespace-nowrap"
+                  onClick={onContinue}
+                  className="w-full min-h-[46px] px-4 py-2 text-base sm:text-lg rpg-btn-primary"
                 >
-                  はじめから遊ぶ
+                  つづきから遊ぶ
                 </button>
-                <button
-                  type="button"
-                  onClick={onOpenImport}
-                  className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm rpg-btn whitespace-nowrap"
-                >
-                  データ読み込み
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
+
+                {canHatchAdditionalEgg && (
+                  <button
+                    type="button"
+                    onClick={onHatchNextEggFromTitle}
+                    className="w-full min-h-[40px] px-4 py-1.5 text-xs sm:text-sm rpg-btn-amber"
+                  >
+                    新しい卵を孵す（おうちの子を残して育成）
+                  </button>
+                )}
+
+                {!confirmNew ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmNew(true)}
+                    className="w-full min-h-[38px] px-4 py-1 text-xs sm:text-sm rpg-btn"
+                  >
+                    あたらしく始める（セーブを初期化）
+                  </button>
+                ) : (
+                  <div className="rpg-subbox p-2 space-y-1.5 border-[#d47a57]">
+                    <p className="text-xs text-[#ffd2bd] text-center font-bold">
+                      現在のセーブを消して、最初からやり直しますか？
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmNew(false)}
+                        className="min-h-[36px] text-xs rpg-btn"
+                      >
+                        やめる
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onStartNew}
+                        className="min-h-[36px] text-xs rpg-btn-amber"
+                      >
+                        初期化する
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
               <button
                 type="button"
                 onClick={onStartNew}
-                className="w-full min-h-[50px] px-6 py-2.5 text-base sm:text-lg rpg-btn-primary whitespace-nowrap"
+                className="w-full min-h-[50px] px-4 py-2 text-base sm:text-lg rpg-btn-primary rpg-btn-guide"
               >
-                牧場をはじめる
+                たまごを選ぶ（新規スタート）
               </button>
-              {canStartNewGamePlus && (
-                <button
-                  type="button"
-                  onClick={onStartNewGamePlus}
-                  className="w-full min-h-[42px] px-4 py-1.5 text-xs sm:text-sm rpg-btn-amber whitespace-nowrap"
-                >
-                  {nextLoopNumber}周目をはじめる（図鑑引継／+{NG_PLUS_GOLD_BONUS}G）
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={onOpenImport}
-                className="w-full min-h-[40px] px-4 py-1.5 text-xs sm:text-sm rpg-btn whitespace-nowrap"
-              >
-                文字列からデータ読み込み
-              </button>
-            </>
-          )}
+            )}
+          </div>
+        </div>
+
+        <div className="shrink-0 text-center text-xs text-[#cfc6b2]">
+          死も別れもない、ずっと一緒のきずな育成（ブラウザ内保存・外部送信なし）
         </div>
       </div>
-    </main>
+    </div>
   );
 }

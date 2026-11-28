@@ -55,10 +55,47 @@ class RetroSoundEngine {
     this.playTone(783.99, 0.07, 'square', 0.04, 0.045);
   }
 
+  eggWobble() {
+    this.playTone(330, 0.05, 'triangle', 0.07, 0);
+    this.playTone(392, 0.06, 'triangle', 0.07, 0.06);
+  }
+
+  hatch() {
+    this.playTone(523.25, 0.08, 'square', 0.055, 0);
+    this.playTone(659.25, 0.08, 'square', 0.055, 0.08);
+    this.playTone(783.99, 0.09, 'square', 0.055, 0.16);
+    this.playTone(1046.5, 0.24, 'square', 0.06, 0.25);
+  }
+
   feed() {
     this.playTone(392, 0.07, 'triangle', 0.08, 0);
     this.playTone(523.25, 0.07, 'triangle', 0.08, 0.08);
     this.playTone(659.25, 0.1, 'triangle', 0.08, 0.16);
+  }
+
+  pet() {
+    this.playTone(659.25, 0.06, 'triangle', 0.08, 0);
+    this.playTone(880, 0.08, 'triangle', 0.08, 0.06);
+    this.playTone(1046.5, 0.1, 'triangle', 0.07, 0.12);
+  }
+
+  wash() {
+    this.playTone(587.33, 0.05, 'sine', 0.07, 0);
+    this.playTone(783.99, 0.06, 'sine', 0.07, 0.06);
+    this.playTone(987.77, 0.09, 'sine', 0.07, 0.12);
+  }
+
+  cure() {
+    this.playTone(440, 0.07, 'triangle', 0.07, 0);
+    this.playTone(554.37, 0.07, 'triangle', 0.07, 0.07);
+    this.playTone(659.25, 0.08, 'triangle', 0.07, 0.14);
+    this.playTone(880, 0.16, 'triangle', 0.07, 0.22);
+  }
+
+  playStart() {
+    this.playTone(523.25, 0.06, 'square', 0.045, 0);
+    this.playTone(659.25, 0.07, 'square', 0.045, 0.06);
+    this.playTone(783.99, 0.08, 'square', 0.045, 0.12);
   }
 
   trainStart() {
@@ -71,6 +108,14 @@ class RetroSoundEngine {
     this.playTone(659.25, 0.08, 'square', 0.05, 0.08);
     this.playTone(783.99, 0.1, 'square', 0.05, 0.16);
     this.playTone(1046.5, 0.18, 'square', 0.05, 0.25);
+  }
+
+  growthUp() {
+    this.playTone(523.25, 0.09, 'square', 0.055, 0);
+    this.playTone(659.25, 0.09, 'square', 0.055, 0.09);
+    this.playTone(783.99, 0.09, 'square', 0.055, 0.18);
+    this.playTone(1046.5, 0.12, 'square', 0.055, 0.27);
+    this.playTone(1318.5, 0.26, 'square', 0.06, 0.39);
   }
 
   rest() {

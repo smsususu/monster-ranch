@@ -1,4 +1,5 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
+import { DECORATION_MAP } from '../data/customization';
 import {
   FEED_TROUGH_POS,
   RANCH_HEIGHT,
@@ -6,34 +7,36 @@ import {
   TRAIN_POST_POS,
 } from '../data/gameData';
 import {
+  drawAccessoryOverlay,
   drawPixelSprite,
-  getMonsterPalette,
+  drawRanchDecoration,
+  getPartnerPalette,
+  getPartnerSpriteGrid,
   MONSTER_SPRITE_SIZE,
   PIXEL_ICONS,
-  SPECIES_SPRITES,
 } from '../data/sprites';
 import type {
   BubbleIconType,
+  DecorationId,
   FloatingText,
-  Monster,
+  Partner,
   RanchParticle,
   SpritePose,
 } from '../types/game';
 
 interface RanchCanvasProps {
-  monsters: Monster[];
-  selectedMonsterId: string;
+  partner: Partner;
+  homePartners: Partner[];
+  placedDecorations: DecorationId[];
   floatingTexts: FloatingText[];
   particles: RanchParticle[];
-  onSelectMonster: (id: string) => void;
+  onTapRanch: (ranchX: number, ranchY: number, hitPartner: boolean) => void;
 }
 
-// Render at 2x logical pixel density (640x400) while keeping simulation coords (320x200) untouched
 const RENDER_SCALE = 2;
 const CANVAS_WIDTH = RANCH_WIDTH * RENDER_SCALE;
 const CANVAS_HEIGHT = RANCH_HEIGHT * RENDER_SCALE;
 
-// Muted, low-contrast grass tufts and wildflowers so vibrant 32x32 monsters pop cleanly
 const GRASS_TUFTS = [
   { x: 46, y: 140, tone: 'dark' as const },
   { x: 102, y: 248, tone: 'dark' as const },
@@ -78,11 +81,10 @@ const PEBBLES = [
 ];
 
 function drawRanchBackground(ctx: CanvasRenderingContext2D) {
-  // 1. Muted distant woodland strip above north fence
+  // Distant woodland strip above north fence
   ctx.fillStyle = '#44573b';
   ctx.fillRect(0, 0, CANVAS_WIDTH, 76);
 
-  // Distant treeline ridge
   ctx.fillStyle = '#3b4c33';
   for (let x = 0; x < CANVAS_WIDTH; x += 48) {
     ctx.fillRect(x, 6, 32, 34);
@@ -90,35 +92,29 @@ function drawRanchBackground(ctx: CanvasRenderingContext2D) {
     ctx.fillRect(x + 24, 10, 28, 30);
   }
 
-  // Rolling detailed 2x pixel hedgerow along northern horizon (muted sage/olive)
   const bushCenters = [28, 92, 166, 250, 344, 434, 520, 598];
   for (const bx of bushCenters) {
-    // Deep shadow base
     ctx.fillStyle = '#384830';
     ctx.fillRect(bx - 38, 22, 76, 46);
     ctx.fillRect(bx - 30, 14, 60, 12);
     ctx.fillRect(bx - 18, 10, 36, 8);
-    // Mid foliage canopy
     ctx.fillStyle = '#4b6041';
     ctx.fillRect(bx - 32, 22, 62, 28);
     ctx.fillRect(bx - 24, 14, 46, 12);
-    // Soft upper leaf highlights
     ctx.fillStyle = '#5a714f';
     ctx.fillRect(bx - 24, 16, 30, 12);
     ctx.fillRect(bx + 8, 22, 18, 10);
     ctx.fillRect(bx - 14, 12, 16, 6);
-    // Subtle leaf pixel dither
     ctx.fillStyle = '#3f5136';
     ctx.fillRect(bx - 20, 36, 6, 4);
     ctx.fillRect(bx + 4, 34, 8, 4);
     ctx.fillRect(bx - 4, 44, 10, 4);
   }
 
-  // 2. Main muted meadow grass (low saturation & low contrast)
+  // Main muted meadow grass
   ctx.fillStyle = '#6a8059';
   ctx.fillRect(0, 68, CANVAS_WIDTH, CANVAS_HEIGHT - 68);
 
-  // Gentle tile checker texture (very subtle contrast)
   ctx.fillStyle = '#657a54';
   for (let ty = 72; ty < CANVAS_HEIGHT; ty += 32) {
     for (let tx = 0; tx < CANVAS_WIDTH; tx += 32) {
@@ -128,16 +124,12 @@ function drawRanchBackground(ctx: CanvasRenderingContext2D) {
     }
   }
 
-  // Soft shaded grass strip right under northern fence
   ctx.fillStyle = '#5b6f4b';
   ctx.fillRect(20, 92, CANVAS_WIDTH - 40, 8);
 
-  // 3. Soft warm taupe dirt patches (muted so monsters stand out cleanly)
-  // Feeding trough dirt clearing
+  // Soft dirt patches
   drawRoundedDirtPatch(ctx, 82, 118, 134, 72);
-  // Training post dirt clearing
   drawRoundedDirtPatch(ctx, 434, 122, 122, 70);
-  // South gate dirt path
   ctx.fillStyle = '#8b7d65';
   ctx.fillRect(280, 332, 80, 68);
   ctx.fillStyle = '#9a8b72';
@@ -145,7 +137,6 @@ function drawRanchBackground(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = '#a4957c';
   ctx.fillRect(294, 342, 52, 54);
 
-  // Subtle pebbles on dirt areas
   for (const pb of PEBBLES) {
     ctx.fillStyle = '#756852';
     ctx.fillRect(pb.x, pb.y + 2, 6, 2);
@@ -153,7 +144,6 @@ function drawRanchBackground(ctx: CanvasRenderingContext2D) {
     ctx.fillRect(pb.x, pb.y, 6, 2);
   }
 
-  // 4. Fine 2x pixel grass tufts
   for (const tuft of GRASS_TUFTS) {
     ctx.fillStyle = tuft.tone === 'dark' ? '#586d48' : '#748b63';
     ctx.fillRect(tuft.x, tuft.y, 2, 8);
@@ -163,7 +153,6 @@ function drawRanchBackground(ctx: CanvasRenderingContext2D) {
     ctx.fillRect(tuft.x + 6, tuft.y + 4, 2, 4);
   }
 
-  // 5. Muted wildflowers
   for (const f of FLOWERS) {
     ctx.fillStyle = '#506441';
     ctx.fillRect(f.x, f.y + 4, 2, 4);
@@ -177,24 +166,9 @@ function drawRanchBackground(ctx: CanvasRenderingContext2D) {
     ctx.fillRect(f.x, f.y, 2, 2);
   }
 
-  // 6. Back (North) Wooden Fence at 2x detail
   drawHorizontalFence(ctx, 20, CANVAS_WIDTH - 20, 68);
-
-  // 7. Detailed 2x Feeding Trough (餌場) in upper-left
-  drawFeedingTrough(
-    ctx,
-    FEED_TROUGH_POS.x * RENDER_SCALE,
-    FEED_TROUGH_POS.y * RENDER_SCALE
-  );
-
-  // 8. Detailed 2x Training Post (訓練場) in upper-right
-  drawTrainingPost(
-    ctx,
-    TRAIN_POST_POS.x * RENDER_SCALE,
-    TRAIN_POST_POS.y * RENDER_SCALE
-  );
-
-  // 9. Side Vertical Fences (Left & Right)
+  drawFeedingTrough(ctx, FEED_TROUGH_POS.x * RENDER_SCALE, FEED_TROUGH_POS.y * RENDER_SCALE);
+  drawTrainingPost(ctx, TRAIN_POST_POS.x * RENDER_SCALE, TRAIN_POST_POS.y * RENDER_SCALE);
   drawVerticalFence(ctx, 20, 68, 368);
   drawVerticalFence(ctx, CANVAS_WIDTH - 32, 68, 368);
 }
@@ -206,38 +180,28 @@ function drawRoundedDirtPatch(
   w: number,
   h: number
 ) {
-  // Soft grass-dirt border
   ctx.fillStyle = '#7c765a';
   ctx.fillRect(x + 8, y, w - 16, h);
   ctx.fillRect(x, y + 8, w, h - 16);
-  // Outer taupe rim
   ctx.fillStyle = '#8c7e66';
   ctx.fillRect(x + 10, y + 4, w - 20, h - 8);
   ctx.fillRect(x + 4, y + 10, w - 8, h - 20);
-  // Inner packed earth
   ctx.fillStyle = '#9b8c73';
   ctx.fillRect(x + 14, y + 8, w - 28, h - 16);
   ctx.fillRect(x + 8, y + 14, w - 16, h - 28);
-  // Subtle dry highlight speckles
   ctx.fillStyle = '#a6977e';
   ctx.fillRect(x + 22, y + 18, 16, 4);
   ctx.fillRect(x + w - 42, y + h - 22, 18, 4);
 }
 
-function drawFeedingTrough(
-  ctx: CanvasRenderingContext2D,
-  centerX: number,
-  centerY: number
-) {
+function drawFeedingTrough(ctx: CanvasRenderingContext2D, centerX: number, centerY: number) {
   const fx = centerX - 42;
   const fy = centerY - 34;
 
-  // Ground shadow
   ctx.fillStyle = '#6f624c';
   ctx.fillRect(fx + 4, fy + 34, 80, 8);
   ctx.fillRect(fx + 8, fy + 40, 72, 4);
 
-  // Trough legs
   ctx.fillStyle = '#3f2d1f';
   ctx.fillRect(fx + 4, fy + 28, 10, 10);
   ctx.fillRect(fx + 70, fy + 28, 10, 10);
@@ -245,11 +209,9 @@ function drawFeedingTrough(
   ctx.fillRect(fx + 6, fy + 30, 6, 6);
   ctx.fillRect(fx + 72, fy + 30, 6, 6);
 
-  // Main wooden trough box outline
   ctx.fillStyle = '#3f2d1f';
   ctx.fillRect(fx, fy + 8, 84, 26);
 
-  // Wooden planks & grain
   ctx.fillStyle = '#735840';
   ctx.fillRect(fx + 4, fy + 12, 76, 18);
   ctx.fillStyle = '#886b50';
@@ -258,7 +220,6 @@ function drawFeedingTrough(
   ctx.fillRect(fx + 4, fy + 20, 76, 2);
   ctx.fillRect(fx + 4, fy + 26, 76, 4);
 
-  // Iron reinforcing bands
   ctx.fillStyle = '#474a4f';
   ctx.fillRect(fx + 14, fy + 10, 4, 22);
   ctx.fillRect(fx + 66, fy + 10, 4, 22);
@@ -266,7 +227,6 @@ function drawFeedingTrough(
   ctx.fillRect(fx + 14, fy + 12, 2, 18);
   ctx.fillRect(fx + 66, fy + 12, 2, 18);
 
-  // Muted golden hay & pasture greens inside trough
   ctx.fillStyle = '#b99c52';
   ctx.fillRect(fx + 8, fy + 4, 68, 10);
   ctx.fillStyle = '#cfb56b';
@@ -276,12 +236,10 @@ function drawFeedingTrough(
   ctx.fillRect(fx + 42, fy + 4, 28, 8);
   ctx.fillStyle = '#7da65f';
   ctx.fillRect(fx + 46, fy + 2, 18, 4);
-  // Small root veggies
   ctx.fillStyle = '#be6b52';
   ctx.fillRect(fx + 28, fy + 4, 6, 6);
   ctx.fillRect(fx + 56, fy + 6, 6, 6);
 
-  // Small wooden water bucket beside trough
   const bx = fx + 88;
   const by = fy + 18;
   ctx.fillStyle = '#6f624c';
@@ -296,20 +254,14 @@ function drawFeedingTrough(
   ctx.fillRect(bx + 4, by + 4, 10, 4);
 }
 
-function drawTrainingPost(
-  ctx: CanvasRenderingContext2D,
-  centerX: number,
-  centerY: number
-) {
+function drawTrainingPost(ctx: CanvasRenderingContext2D, centerX: number, centerY: number) {
   const tx = centerX - 12;
   const ty = centerY - 50;
 
-  // Ground shadow
   ctx.fillStyle = '#6f624c';
   ctx.fillRect(tx - 10, ty + 48, 46, 10);
   ctx.fillRect(tx - 6, ty + 54, 38, 4);
 
-  // Stone base anchor
   ctx.fillStyle = '#4f514d';
   ctx.fillRect(tx - 2, ty + 44, 28, 10);
   ctx.fillStyle = '#747770';
@@ -317,18 +269,15 @@ function drawTrainingPost(
   ctx.fillStyle = '#8b8e87';
   ctx.fillRect(tx + 2, ty + 46, 10, 2);
 
-  // Main wooden vertical post
   ctx.fillStyle = '#3f2d1f';
   ctx.fillRect(tx + 4, ty + 4, 16, 44);
   ctx.fillStyle = '#765940';
   ctx.fillRect(tx + 6, ty + 6, 12, 40);
   ctx.fillStyle = '#8e7054';
   ctx.fillRect(tx + 8, ty + 6, 4, 38);
-  // Post top cap
   ctx.fillStyle = '#9c7e62';
   ctx.fillRect(tx + 6, ty + 6, 12, 4);
 
-  // Crossbar arm
   ctx.fillStyle = '#3f2d1f';
   ctx.fillRect(tx - 14, ty + 14, 52, 12);
   ctx.fillStyle = '#7d6046';
@@ -336,7 +285,6 @@ function drawTrainingPost(
   ctx.fillStyle = '#96775a';
   ctx.fillRect(tx - 12, ty + 16, 48, 2);
 
-  // Padded canvas training wraps on left & right ends
   ctx.fillStyle = '#5e5545';
   ctx.fillRect(tx - 12, ty + 14, 12, 12);
   ctx.fillRect(tx + 24, ty + 14, 12, 12);
@@ -344,7 +292,6 @@ function drawTrainingPost(
   ctx.fillRect(tx - 10, ty + 16, 8, 8);
   ctx.fillRect(tx + 26, ty + 16, 8, 8);
 
-  // Coiled rope wrapping around center trunk
   ctx.fillStyle = '#5e5545';
   ctx.fillRect(tx + 4, ty + 28, 16, 10);
   ctx.fillStyle = '#c5b48b';
@@ -355,7 +302,6 @@ function drawTrainingPost(
   ctx.fillRect(tx + 6, ty + 30, 12, 2);
   ctx.fillRect(tx + 6, ty + 34, 12, 2);
 
-  // Small stone training weight beside post
   ctx.fillStyle = '#4a4c49';
   ctx.fillRect(tx + 34, ty + 42, 18, 12);
   ctx.fillStyle = '#6d706b';
@@ -372,7 +318,6 @@ function drawHorizontalFence(
   gapStart?: number,
   gapEnd?: number
 ) {
-  // Subtle cast shadow under fence
   ctx.fillStyle = 'rgba(38, 49, 31, 0.28)';
   if (gapStart !== undefined && gapEnd !== undefined) {
     ctx.fillRect(x1, y + 30, gapStart - x1, 4);
@@ -381,7 +326,6 @@ function drawHorizontalFence(
     ctx.fillRect(x1, y + 30, x2 - x1, 4);
   }
 
-  // Horizontal wooden rails with grain & trim
   const drawRail = (ry: number) => {
     const drawSegment = (sx: number, sw: number) => {
       if (sw <= 0) return;
@@ -404,20 +348,13 @@ function drawHorizontalFence(
   drawRail(y + 8);
   drawRail(y + 20);
 
-  // Vertical fence posts
   for (let px = x1; px <= x2 - 12; px += 48) {
-    if (
-      gapStart !== undefined &&
-      gapEnd !== undefined &&
-      px + 12 > gapStart &&
-      px < gapEnd
-    ) {
+    if (gapStart !== undefined && gapEnd !== undefined && px + 12 > gapStart && px < gapEnd) {
       continue;
     }
     drawFencePost(ctx, px, y);
   }
 
-  // Emphasized gateposts when a south gate gap exists
   if (gapStart !== undefined && gapEnd !== undefined) {
     drawFencePost(ctx, gapStart - 12, y - 2, true);
     drawFencePost(ctx, gapEnd, y - 2, true);
@@ -437,17 +374,11 @@ function drawFencePost(
   ctx.fillRect(px + 2, py + 2, 8, h - 4);
   ctx.fillStyle = '#896c50';
   ctx.fillRect(px + 2, py + 2, 4, h - 6);
-  // Beveled top cap
   ctx.fillStyle = '#9c7e62';
   ctx.fillRect(px + 2, py + 2, 8, 4);
 }
 
-function drawVerticalFence(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y1: number,
-  y2: number
-) {
+function drawVerticalFence(ctx: CanvasRenderingContext2D, x: number, y1: number, y2: number) {
   ctx.fillStyle = '#412f20';
   ctx.fillRect(x + 2, y1, 8, y2 - y1);
   ctx.fillStyle = '#755a41';
@@ -480,16 +411,13 @@ function drawSpeechBubble(
     textW = Math.ceil(ctx.measureText(text).width);
   }
 
-  const iconSize = 16; // 8x8 icon rendered at pixelSize=2
+  const iconSize = 16;
   const padX = 8;
   const w = hasText ? padX + iconSize + 6 + textW + padX : 30;
   const h = 28;
-  const bx = Math.round(
-    Math.max(12, Math.min(CANVAS_WIDTH - 12 - w, centerX - w / 2))
-  );
+  const bx = Math.round(Math.max(12, Math.min(CANVAS_WIDTH - 12 - w, centerX - w / 2)));
   const by = Math.round(Math.max(6, bottomY - h));
 
-  // Crisp 2px dark border + solid cream-white panel (never translucent)
   ctx.fillStyle = '#1e1913';
   ctx.fillRect(bx + 2, by, w - 4, h);
   ctx.fillRect(bx, by + 2, w, h - 4);
@@ -497,27 +425,25 @@ function drawSpeechBubble(
   ctx.fillStyle = '#fcfaf2';
   ctx.fillRect(bx + 2, by + 2, w - 4, h - 4);
 
-  // Pointer tail
-  const tailX = Math.round(
-    Math.max(bx + 6, Math.min(bx + w - 12, centerX - 3))
-  );
+  const tailX = Math.round(Math.max(bx + 6, Math.min(bx + w - 12, centerX - 3)));
   ctx.fillStyle = '#1e1913';
   ctx.fillRect(tailX - 2, by + h, 10, 4);
   ctx.fillRect(tailX, by + h + 4, 6, 2);
   ctx.fillStyle = '#fcfaf2';
   ctx.fillRect(tailX, by + h - 2, 6, 4);
 
-  // 2x pixel icon inside bubble
   const iconData = PIXEL_ICONS[icon];
-  drawPixelSprite(
-    ctx,
-    iconData.grid,
-    iconData.palette,
-    bx + (hasText ? padX : 7),
-    by + 6,
-    2,
-    false
-  );
+  if (iconData) {
+    drawPixelSprite(
+      ctx,
+      iconData.grid,
+      iconData.palette,
+      bx + (hasText ? padX : 7),
+      by + 6,
+      2,
+      false
+    );
+  }
 
   if (hasText && text) {
     ctx.fillStyle = '#1b1610';
@@ -539,12 +465,9 @@ function drawSolidNameplate(
   const padX = 10;
   const w = textW + padX * 2;
   const h = 24;
-  const bx = Math.round(
-    Math.max(8, Math.min(CANVAS_WIDTH - 8 - w, centerX - w / 2))
-  );
+  const bx = Math.round(Math.max(8, Math.min(CANVAS_WIDTH - 8 - w, centerX - w / 2)));
   const by = Math.round(Math.min(CANVAS_HEIGHT - h - 4, topY));
 
-  // Solid retro RPG nameplate window
   ctx.fillStyle = '#191612';
   ctx.fillRect(bx, by, w, h);
   ctx.fillStyle = '#f5eed9';
@@ -558,12 +481,7 @@ function drawSolidNameplate(
   ctx.fillText(name, bx + w / 2, by + h / 2 + 1);
 }
 
-function drawSleepBadge(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  label: string
-) {
+function drawSleepBadge(ctx: CanvasRenderingContext2D, x: number, y: number, label: string) {
   const w = label === 'Z' ? 20 : 16;
   const h = label === 'Z' ? 20 : 16;
   const bx = Math.round(x - w / 2);
@@ -595,14 +513,9 @@ function drawFloatingToast(
   const textW = Math.ceil(ctx.measureText(text).width);
   const w = textW + 16;
   const h = 24;
-  const bx = Math.round(
-    Math.max(8, Math.min(CANVAS_WIDTH - 8 - w, centerX - w / 2))
-  );
-  const by = Math.round(
-    Math.max(6, Math.min(CANVAS_HEIGHT - h - 6, centerY - h / 2))
-  );
+  const bx = Math.round(Math.max(8, Math.min(CANVAS_WIDTH - 8 - w, centerX - w / 2)));
+  const by = Math.round(Math.max(6, Math.min(CANVAS_HEIGHT - h - 6, centerY - h / 2)));
 
-  // Solid dark toast box with colored accent border so text never sits directly on grass
   ctx.fillStyle = '#16130f';
   ctx.fillRect(bx, by, w, h);
   ctx.fillStyle = color;
@@ -616,26 +529,36 @@ function drawFloatingToast(
   ctx.fillText(text, bx + w / 2, by + h / 2 + 1);
 }
 
-function getMonsterPose(monster: Monster): SpritePose {
-  const frame = monster.animFrame === 0 ? '1' : '2';
-  switch (monster.activity) {
+function getPartnerPose(partner: Partner): SpritePose {
+  const frame = partner.animFrame === 0 ? '1' : '2';
+  if (partner.isSick && partner.activity !== 'resting' && partner.activity !== 'curing') {
+    return `sick${frame}` as SpritePose;
+  }
+  switch (partner.activity) {
     case 'eating':
       return `eat${frame}` as SpritePose;
     case 'training':
       return `train${frame}` as SpritePose;
     case 'resting':
       return `sleep${frame}` as SpritePose;
+    case 'playing':
+      return `play${frame}` as SpritePose;
+    case 'petting':
+    case 'washing':
+    case 'curing':
+      return `happy${frame}` as SpritePose;
     default:
       return `walk${frame}` as SpritePose;
   }
 }
 
 export function RanchCanvas({
-  monsters,
-  selectedMonsterId,
+  partner,
+  homePartners,
+  placedDecorations,
   floatingTexts,
   particles,
-  onSelectMonster,
+  onTapRanch,
 }: RanchCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -648,139 +571,185 @@ export function RanchCanvas({
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    // 1. Muted 2x pixel-art pasture scenery
     drawRanchBackground(ctx);
 
-    // 2. Depth-sorted monsters (by Y)
-    const sorted = [...monsters].sort((a, b) => a.y - b.y);
-    const blinkOn = Math.floor(Date.now() / 360) % 2 === 0;
-    const spriteDisplayPx = MONSTER_SPRITE_SIZE * 2; // 32x32 sprite drawn at 2x = 64x64
+    const nowSec = Date.now() / 1000;
+    const decoAnimTick = Math.floor(nowSec * 2);
 
-    for (const m of sorted) {
-      const mx = Math.round(m.x * RENDER_SCALE);
-      const my = Math.round(m.y * RENDER_SCALE);
-      const isSelected = m.id === selectedMonsterId;
-
-      // Selection ground cursor (crisp 2x pixel corner brackets)
-      if (isSelected) {
-        ctx.fillStyle = '#1f1b14';
-        ctx.fillRect(mx - 32, my - 10, 12, 6);
-        ctx.fillRect(mx - 32, my - 10, 6, 12);
-        ctx.fillRect(mx + 20, my - 10, 12, 6);
-        ctx.fillRect(mx + 26, my - 10, 6, 12);
-        ctx.fillRect(mx - 32, my + 8, 12, 6);
-        ctx.fillRect(mx - 32, my + 2, 6, 12);
-        ctx.fillRect(mx + 20, my + 8, 12, 6);
-        ctx.fillRect(mx + 26, my + 2, 6, 12);
-
-        ctx.fillStyle = blinkOn ? '#fff29c' : '#e6b83c';
-        ctx.fillRect(mx - 30, my - 8, 10, 4);
-        ctx.fillRect(mx - 30, my - 8, 4, 10);
-        ctx.fillRect(mx + 20, my - 8, 10, 4);
-        ctx.fillRect(mx + 26, my - 8, 4, 10);
-        ctx.fillRect(mx - 30, my + 8, 10, 4);
-        ctx.fillRect(mx - 30, my + 2, 4, 10);
-        ctx.fillRect(mx + 20, my + 8, 10, 4);
-        ctx.fillRect(mx + 26, my + 2, 4, 10);
-      }
-
-      // Soft oval pixel ground shadow
-      ctx.fillStyle = 'rgba(32, 42, 26, 0.36)';
-      ctx.fillRect(mx - 22, my - 2, 44, 10);
-      ctx.fillRect(mx - 18, my - 4, 36, 14);
-
-      // Subtle bounce when training or walking
-      const hopY =
-        m.activity === 'training' && m.animFrame === 0
-          ? -6
-          : m.activity === 'walking' && m.animFrame === 1
-            ? -2
-            : 0;
-
-      // Draw 32x32 pixel sprite at 2x scale (= 64x64)
-      const spriteSet = SPECIES_SPRITES[m.species] ?? SPECIES_SPRITES.mocorin;
-      const palette = getMonsterPalette(m.species, m.isVariant);
-      const pose = getMonsterPose(m);
-      drawPixelSprite(
-        ctx,
-        spriteSet.poses[pose],
-        palette,
-        mx - spriteDisplayPx / 2,
-        my - 56 + hopY,
-        2,
-        m.facing === 'left'
-      );
-
-      // Unmistakable animated Zzz badge beside sleeping monsters
-      if (m.activity === 'resting') {
-        const zY = my - 44 - (m.animFrame === 1 ? 6 : 0);
-        const zX = mx + 26 + (m.animFrame === 1 ? 4 : 0);
-        drawSleepBadge(ctx, zX, zY, m.animFrame === 1 ? 'Z' : 'z');
-      }
-
-      // Progress bar beneath monster when eating / training / resting
-      if (
-        (m.activity === 'eating' ||
-          m.activity === 'training' ||
-          m.activity === 'resting') &&
-        m.actionDuration > 0
-      ) {
-        const pct = Math.max(0, Math.min(1, m.actionProgress / m.actionDuration));
-        const barW = 50;
-        const barX = mx - barW / 2;
-        const barY = my + 12;
-        ctx.fillStyle = '#1b1712';
-        ctx.fillRect(barX - 2, barY - 2, barW + 4, 10);
-        ctx.fillStyle = '#3d372e';
-        ctx.fillRect(barX, barY, barW, 6);
-        ctx.fillStyle =
-          m.activity === 'training'
-            ? '#f5cb4d'
-            : m.activity === 'eating'
-              ? '#ed8152'
-              : '#79d698';
-        ctx.fillRect(barX, barY, Math.round(barW * pct), 6);
-      }
-
-      // Speech bubble / urgent need indicator
-      let displayBubble: BubbleIconType = m.bubble;
-      let displayText = m.bubbleText;
-      if (displayBubble === 'none') {
-        if (m.hunger >= 66) displayBubble = 'hungry';
-        else if (m.fatigue >= 68) displayBubble = 'tired';
-        else if (m.mood <= 36) displayBubble = 'gloomy';
-      }
-
-      if (displayBubble !== 'none') {
-        drawSpeechBubble(ctx, mx, my - 58 + hopY, displayBubble, displayText);
-      }
-
-      // Solid opaque nameplate beneath selected monster (never bare text on grass)
-      if (isSelected) {
-        const labelY = m.actionDuration > 0 ? my + 24 : my + 14;
-        drawSolidNameplate(ctx, mx, labelY, m.name);
+    // Background ranch decorations (behind partner)
+    for (const decoId of placedDecorations) {
+      if (decoId === 'arch') continue; // arch draws near south gate
+      const def = DECORATION_MAP[decoId];
+      if (def) {
+        drawRanchDecoration(ctx, decoId, def.x, def.y, decoAnimTick);
       }
     }
 
-    // 3. Foreground (South) Wooden Fence with entrance gate gap
-    drawHorizontalFence(ctx, 20, CANVAS_WIDTH - 20, 360, 280, 360);
+    // Archived home partners strolling gently in the upper background meadow!
+    if (homePartners.length > 0) {
+      const visibleHome = homePartners.slice(0, 6);
+      visibleHome.forEach((hp, idx) => {
+        const laneY = 104 + (idx % 2) * 18;
+        const speed = 14 + (idx % 3) * 4;
+        const span = 420;
+        const phase = (nowSec * speed + idx * 95) % (span * 2);
+        const goingRight = phase < span;
+        const hx = Math.round(108 + (goingRight ? phase : span * 2 - phase));
+        const hy = laneY + Math.round(Math.sin(nowSec * 2.2 + idx * 1.7) * 3);
+        const hPose: SpritePose = Math.floor(nowSec * 2.4 + idx) % 2 === 0 ? 'walk1' : 'walk2';
 
-    // 4. Particles (crumbs, sweat, sparkles, Zzz)
-    for (const p of particles) {
-      const px = Math.round(p.x * RENDER_SCALE);
-      const py = Math.round(p.y * RENDER_SCALE);
-      if (p.kind === 'zzz') {
+        // Soft small ground shadow
+        ctx.fillStyle = 'rgba(32, 42, 26, 0.28)';
+        ctx.fillRect(hx - 11, hy + 26, 22, 6);
+
+        const hGrid = getPartnerSpriteGrid(hp.formId, hPose, hp.pattern);
+        const hPal = getPartnerPalette(hp.bodyColor, hp.pattern, false, hp.formId);
+        drawPixelSprite(ctx, hGrid, hPal, hx - 16, hy, 1, !goingRight);
+        if (hp.equippedAccessory) {
+          drawAccessoryOverlay(ctx, hp.equippedAccessory, hx - 16, hy, 1, !goingRight);
+        }
+      });
+    }
+
+    const mx = Math.round(partner.x * RENDER_SCALE);
+    const my = Math.round(partner.y * RENDER_SCALE);
+    const spriteDisplayPx = MONSTER_SPRITE_SIZE * 2; // 64x64 on 640x400 canvas
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(32, 42, 26, 0.36)';
+    ctx.fillRect(mx - 22, my - 2, 44, 10);
+    ctx.fillRect(mx - 18, my - 4, 36, 14);
+
+    // Subtle bounce during active motion
+    const hopY =
+      (partner.activity === 'training' || partner.activity === 'playing') && partner.animFrame === 0
+        ? -6
+        : partner.activity === 'petting' && partner.animFrame === 1
+          ? -5
+          : partner.activity === 'walking' && partner.animFrame === 1
+            ? -2
+            : 0;
+
+    // Partner 32x32 pixel sprite at 2x scale
+    const pose = getPartnerPose(partner);
+    const grid = getPartnerSpriteGrid(partner.formId, pose, partner.pattern);
+    const palette = getPartnerPalette(
+      partner.bodyColor,
+      partner.pattern,
+      partner.isSick,
+      partner.formId
+    );
+    const spriteDrawX = mx - spriteDisplayPx / 2;
+    const spriteDrawY = my - 56 + hopY;
+    drawPixelSprite(
+      ctx,
+      grid,
+      palette,
+      spriteDrawX,
+      spriteDrawY,
+      2,
+      partner.facing === 'left'
+    );
+    if (partner.equippedAccessory) {
+      drawAccessoryOverlay(
+        ctx,
+        partner.equippedAccessory,
+        spriteDrawX,
+        spriteDrawY,
+        2,
+        partner.facing === 'left'
+      );
+    }
+
+    // Animated Zzz badge when resting
+    if (partner.activity === 'resting') {
+      const zY = my - 44 - (partner.animFrame === 1 ? 6 : 0);
+      const zX = mx + 26 + (partner.animFrame === 1 ? 4 : 0);
+      drawSleepBadge(ctx, zX, zY, partner.animFrame === 1 ? 'Z' : 'z');
+    }
+
+    // Progress bar beneath partner when performing a timed action
+    if (partner.actionDuration > 0 && partner.activity !== 'petting') {
+      const pct = Math.max(0, Math.min(1, partner.actionProgress / partner.actionDuration));
+      const barW = 54;
+      const barX = mx - barW / 2;
+      const barY = my + 10;
+      ctx.fillStyle = '#1b1712';
+      ctx.fillRect(barX - 2, barY - 2, barW + 4, 10);
+      ctx.fillStyle = '#3d372e';
+      ctx.fillRect(barX, barY, barW, 6);
+      ctx.fillStyle =
+        partner.activity === 'training'
+          ? '#f5cb4d'
+          : partner.activity === 'eating'
+            ? '#ed8152'
+            : partner.activity === 'playing'
+              ? '#ff96c5'
+              : partner.activity === 'washing'
+                ? '#7ce0ff'
+                : '#79d698';
+      ctx.fillRect(barX, barY, Math.round(barW * pct), 6);
+    }
+
+    // Speech bubble / urgent need indicator
+    let displayBubble: BubbleIconType = partner.bubble;
+    let displayText = partner.bubbleText;
+    if (displayBubble === 'none') {
+      if (partner.isSick) {
+        displayBubble = 'sick';
+        displayText = 'うぅ…だるいよ…';
+      } else if (partner.hunger <= 35) {
+        displayBubble = 'hungry';
+        displayText = 'おなかすいたな…';
+      } else if (partner.cleanliness <= 35) {
+        displayBubble = 'dirty';
+        displayText = 'ちょっと汚れたかも';
+      } else if (partner.fatigue >= 68) {
+        displayBubble = 'tired';
+        displayText = 'すこし休みたいな…';
+      } else if (partner.mood <= 36) {
+        displayBubble = 'gloomy';
+        displayText = '遊んでほしいな…';
+      }
+    }
+
+    if (displayBubble !== 'none') {
+      drawSpeechBubble(ctx, mx, my - 58 + hopY, displayBubble, displayText);
+    }
+
+    // Solid RPG nameplate beneath partner
+    const labelY = partner.actionDuration > 0 && partner.activity !== 'petting' ? my + 24 : my + 12;
+    drawSolidNameplate(ctx, mx, labelY, partner.name);
+
+    // Foreground south fence & optional gate flower arch
+    drawHorizontalFence(ctx, 20, CANVAS_WIDTH - 20, 360, 280, 360);
+    if (placedDecorations.includes('arch')) {
+      const archDef = DECORATION_MAP.arch;
+      drawRanchDecoration(ctx, 'arch', archDef.x, archDef.y, decoAnimTick);
+    }
+
+    // Particles
+    for (const pt of particles) {
+      const px = Math.round(pt.x * RENDER_SCALE);
+      const py = Math.round(pt.y * RENDER_SCALE);
+      if (pt.kind === 'zzz') {
         drawSleepBadge(ctx, px, py, 'z');
+      } else if (pt.kind === 'heart') {
+        const heart = PIXEL_ICONS.heart;
+        drawPixelSprite(ctx, heart.grid, heart.palette, px - 6, py - 6, 2, false);
+      } else if (pt.kind === 'bubble') {
+        const soap = PIXEL_ICONS.soap;
+        drawPixelSprite(ctx, soap.grid, soap.palette, px - 6, py - 6, 2, false);
       } else {
-        const sz = Math.max(4, p.size * RENDER_SCALE);
+        const sz = Math.max(4, pt.size * RENDER_SCALE);
         ctx.fillStyle = '#1f1b14';
         ctx.fillRect(px - 1, py - 1, sz + 2, sz + 2);
-        ctx.fillStyle = p.color;
+        ctx.fillStyle = pt.color;
         ctx.fillRect(px, py, sz, sz);
       }
     }
 
-    // 5. Floating stat-up / feedback toasts on solid dark panels
+    // Floating feedback toasts
     for (const ft of floatingTexts) {
       drawFloatingToast(
         ctx,
@@ -790,7 +759,7 @@ export function RanchCanvas({
         ft.color
       );
     }
-  }, [monsters, selectedMonsterId, floatingTexts, particles]);
+  }, [partner, homePartners, placedDecorations, floatingTexts, particles]);
 
   const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -799,18 +768,10 @@ export function RanchCanvas({
     const clickX = ((e.clientX - rect.left) / rect.width) * RANCH_WIDTH;
     const clickY = ((e.clientY - rect.top) / rect.height) * RANCH_HEIGHT;
 
-    // Prioritize front-most monster (highest Y) within generous tap hitbox
-    const sortedFrontFirst = [...monsters].sort((a, b) => b.y - a.y);
-    for (const m of sortedFrontFirst) {
-      const centerX = m.x;
-      const centerY = m.y - 12;
-      const dx = clickX - centerX;
-      const dy = clickY - centerY;
-      if (Math.abs(dx) <= 22 && Math.abs(dy) <= 22) {
-        onSelectMonster(m.id);
-        return;
-      }
-    }
+    const dx = clickX - partner.x;
+    const dy = clickY - (partner.y - 12);
+    const hitPartner = Math.abs(dx) <= 28 && Math.abs(dy) <= 28;
+    onTapRanch(clickX, clickY, hitPartner);
   };
 
   return (
@@ -822,7 +783,7 @@ export function RanchCanvas({
           height={CANVAS_HEIGHT}
           onPointerDown={handlePointerDown}
           className="pixel-canvas block max-w-full max-h-full w-auto h-auto cursor-pointer touch-manipulation"
-          aria-label="モンスター牧場フィールド（モンスターをタップして選択）"
+          aria-label="モンスター牧場（タップするとパートナーが寄ってきて撫でられます）"
         />
       </div>
     </div>

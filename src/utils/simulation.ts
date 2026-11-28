@@ -1,664 +1,1113 @@
 import {
-  FEED_MAP,
+  ACTION_DURATIONS,
+  BODY_COLOR_LIST,
+  EGG_OPTION_MAP,
+  FEED_OPTION_MAP,
   FEED_TROUGH_POS,
-  PASTURE_BOUNDS,
+  MAX_BOND,
+  MAX_NAME_LENGTH,
+  MAX_PETS_PER_DAY,
+  PARTNER_FORMS,
+  PASSIVE_DECAY_FLOOR,
+  PERSONALITY_LIST,
   PERSONALITY_META,
-  pickSpeechLine,
-  STAT_LIST,
+  PLAY_AREA_POS,
+  PLAY_OPTION_MAP,
+  PLAY_OPTIONS,
+  RANCH_BOUNDS,
+  STAGE_META,
+  STAT_COLORS,
+  STAT_KEYS,
+  STAT_LABELS,
   TRAIN_POST_POS,
+  TRAINING_MENU_MAP,
+  formatTodayLabel,
+  pickRandomName,
 } from '../data/gameData';
 import type {
-  BubbleIconType,
+  BodyColorId,
+  CareRank,
+  EggColor,
+  EquipmentLevels,
   FeedId,
   FloatingText,
-  Monster,
+  Partner,
+  PartnerFormId,
+  PartnerStats,
+  PatternId,
+  PendingGrowthEvent,
+  PersonalityId,
+  PlayId,
   RanchParticle,
   StatKey,
+  TrainingInterventionChoice,
 } from '../types/game';
 
-export const EAT_DURATION = 4.5; // game seconds
-export const TRAIN_DURATION = 11.0; // game seconds
-export const REST_DURATION = 20.0; // game seconds (20s at 1x, 10s at 2x, 5s at 4x)
-
-let effectSeq = 1;
-function nextEffectId(prefix: string): string {
-  effectSeq += 1;
-  return `${prefix}-${effectSeq}`;
+function randRange(min: number, max: number): number {
+  return min + Math.random() * (max - min);
 }
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-function pickRandomPasturePoint(): { x: number; y: number } {
+function uid(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function computeCareRank(careScore: number): CareRank {
+  if (careScore >= 82) return 'S';
+  if (careScore >= 65) return 'A';
+  if (careScore >= 45) return 'B';
+  return 'C';
+}
+
+export function sanitizePartnerName(raw: string, fallback?: string): string {
+  const cleaned = raw.trim().replace(/\s+/g, ' ').slice(0, MAX_NAME_LENGTH);
+  if (cleaned.length > 0) return cleaned;
+  return fallback && fallback.trim().length > 0
+    ? fallback.trim().slice(0, MAX_NAME_LENGTH)
+    : pickRandomName();
+}
+
+export interface GeneratedPartnerTraits {
+  eggColor: EggColor;
+  personality: PersonalityId;
+  favoriteFeed: FeedId;
+  dislikedTraining: StatKey;
+  favoritePlay: PlayId;
+  bodyColor: BodyColorId;
+  pattern: PatternId;
+  isRarePattern: boolean;
+  stats: PartnerStats;
+  suggestedName: string;
+}
+
+export function generatePartnerTraitsFromEgg(eggColor: EggColor): GeneratedPartnerTraits {
+  const egg = EGG_OPTION_MAP[eggColor];
+
+  const personality =
+    PERSONALITY_LIST[Math.floor(Math.random() * PERSONALITY_LIST.length)] ?? 'hardworking';
+
+  const allFeeds: FeedId[] = ['basic', 'meat', 'veggie', 'sweet'];
+  const favoriteFeed =
+    Math.random() < 0.6
+      ? egg.preferredFeed
+      : allFeeds[Math.floor(Math.random() * allFeeds.length)];
+
+  const dislikedTraining =
+    STAT_KEYS[Math.floor(Math.random() * STAT_KEYS.length)] ?? 'wit';
+
+  const favoritePlay =
+    PLAY_OPTIONS[Math.floor(Math.random() * PLAY_OPTIONS.length)]?.id ?? 'ball';
+
+  const bodyColor =
+    Math.random() < 0.7
+      ? egg.preferredColors[Math.floor(Math.random() * egg.preferredColors.length)]
+      : BODY_COLOR_LIST[Math.floor(Math.random() * BODY_COLOR_LIST.length)];
+
+  const rareRoll = Math.random();
+  let pattern: PatternId;
+  let isRarePattern = false;
+  if (rareRoll < 0.07) {
+    pattern = 'starlight';
+    isRarePattern = true;
+  } else if (rareRoll < 0.14) {
+    pattern = 'rainbow';
+    isRarePattern = true;
+  } else {
+    const normals: PatternId[] = ['plain', 'spots', 'stripes', 'heart'];
+    pattern = normals[Math.floor(Math.random() * normals.length)];
+  }
+
+  const base: PartnerStats = {
+    speed: 8 + Math.floor(Math.random() * 3),
+    power: 8 + Math.floor(Math.random() * 3),
+    wit: 8 + Math.floor(Math.random() * 3),
+    charm: 8 + Math.floor(Math.random() * 3),
+    tough: 8 + Math.floor(Math.random() * 3),
+  };
+  if (eggColor === 'red') base.power += 2;
+  if (eggColor === 'blue') base.wit += 2;
+  if (eggColor === 'green') base.tough += 2;
+  if (eggColor === 'yellow') {
+    base.speed += 1;
+    base.charm += 1;
+  }
+
   return {
-    x:
-      PASTURE_BOUNDS.minX +
-      Math.random() * (PASTURE_BOUNDS.maxX - PASTURE_BOUNDS.minX),
-    y:
-      PASTURE_BOUNDS.minY +
-      Math.random() * (PASTURE_BOUNDS.maxY - PASTURE_BOUNDS.minY),
+    eggColor,
+    personality,
+    favoriteFeed,
+    dislikedTraining,
+    favoritePlay,
+    bodyColor,
+    pattern,
+    isRarePattern,
+    stats: base,
+    suggestedName: pickRandomName(),
   };
 }
 
-export interface SimulationResult {
-  monsters: Monster[];
-  seasonTimeLeft: number;
-  seasonEnded: boolean;
-  newFloatingTexts: FloatingText[];
-  newParticles: RanchParticle[];
-  completedTraining: boolean;
-  completedEating: boolean;
-  completedResting: boolean;
-}
+export function createPartnerFromTraits(
+  traits: GeneratedPartnerTraits,
+  chosenName: string
+): Partner {
+  const finalName = sanitizePartnerName(chosenName, traits.suggestedName);
+  const today = formatTodayLabel();
 
-export function startFeedAction(monster: Monster, feedId: FeedId): Monster {
   return {
-    ...monster,
-    activity: 'eating',
-    eatingFeedId: feedId,
-    trainingStat: undefined,
-    actionProgress: 0,
-    actionDuration: EAT_DURATION,
-    targetX: clamp(
-      FEED_TROUGH_POS.x + (Math.random() * 28 - 14),
-      PASTURE_BOUNDS.minX,
-      PASTURE_BOUNDS.maxX
-    ),
-    targetY: clamp(
-      FEED_TROUGH_POS.y + 18 + Math.random() * 14,
-      PASTURE_BOUNDS.minY,
-      PASTURE_BOUNDS.maxY
-    ),
-    bubble: 'eating',
-    bubbleText: pickSpeechLine('eating'),
-    bubbleTimer: EAT_DURATION,
-  };
-}
+    id: uid('partner'),
+    name: finalName,
+    eggColor: traits.eggColor,
+    stage: 'baby',
+    formId: 'baby',
+    youthPath: null,
+    matureStyle: null,
+    evolutionGoal: null,
+    growthPoints: 0,
+    personality: traits.personality,
+    favoriteFeed: traits.favoriteFeed,
+    dislikedTraining: traits.dislikedTraining,
+    favoritePlay: traits.favoritePlay,
+    bodyColor: traits.bodyColor,
+    pattern: traits.pattern,
+    isRarePattern: traits.isRarePattern,
+    stats: { ...traits.stats },
+    hunger: 82,
+    mood: 85,
+    cleanliness: 95,
+    fatigue: 5,
+    bond: 10,
+    isSick: false,
+    lowCleanSeconds: 0,
+    careScore: 84,
+    careRank: 'S',
+    petCountToday: 0,
+    lastPetDay: 0,
+    hatchedAt: today,
 
-export function startTrainAction(monster: Monster, stat: StatKey): Monster {
-  return {
-    ...monster,
-    activity: 'training',
-    trainingStat: stat,
-    eatingFeedId: undefined,
-    actionProgress: 0,
-    actionDuration: TRAIN_DURATION,
-    targetX: clamp(
-      TRAIN_POST_POS.x + (Math.random() * 26 - 13),
-      PASTURE_BOUNDS.minX,
-      PASTURE_BOUNDS.maxX
-    ),
-    targetY: clamp(
-      TRAIN_POST_POS.y + 18 + Math.random() * 16,
-      PASTURE_BOUNDS.minY,
-      PASTURE_BOUNDS.maxY
-    ),
-    bubble: 'training',
-    bubbleText: pickSpeechLine('training'),
-    bubbleTimer: TRAIN_DURATION,
-  };
-}
+    isHallOfFame: false,
+    archivedAt: null,
+    title: null,
+    equippedAccessory: null,
+    learnedSkills: [],
+    skillMastery: {},
 
-export function startRestAction(monster: Monster): Monster {
-  return {
-    ...monster,
-    activity: 'resting',
-    trainingStat: undefined,
-    eatingFeedId: undefined,
+    x: 160,
+    y: 126,
+    targetX: 160,
+    targetY: 126,
+    facing: 'right',
+    activity: 'idle',
+    activeFeedId: null,
+    activeTrainStat: null,
+    activePlayId: null,
     actionProgress: 0,
-    actionDuration: REST_DURATION,
-    targetX: monster.x,
-    targetY: monster.y,
+    actionDuration: 0,
+    trainingIntervention: null,
     animFrame: 0,
     animTimer: 0,
-    bubble: 'sleeping',
-    bubbleText: pickSpeechLine('sleepy'),
-    bubbleTimer: REST_DURATION,
+    idleTimer: 1.5,
+    bubble: 'heart',
+    bubbleText: 'よろしくね！',
+    bubbleTimer: 5,
+
+    memories: [
+      {
+        id: uid('mem'),
+        dateLabel: today,
+        season: 1,
+        day: 1,
+        title: 'たまごから生まれた日',
+        detail: `${EGG_OPTION_MAP[traits.eggColor].name}から「${finalName}」が誕生した！`,
+        category: 'hatch',
+        partnerName: finalName,
+      },
+    ],
+    tournamentHistory: [],
   };
 }
 
-function pickStatusSpeech(m: Monster): {
-  bubble: BubbleIconType;
-  text?: string;
-} {
-  if (m.hunger >= 66) {
-    return { bubble: 'hungry', text: pickSpeechLine('gloomy') };
-  }
-  if (m.fatigue >= 68) {
-    return { bubble: 'tired', text: pickSpeechLine('sleepy') };
-  }
-  if (m.mood <= 36) {
-    return { bubble: 'gloomy', text: pickSpeechLine('gloomy') };
-  }
-  if (m.mood >= 76) {
-    return {
-      bubble: Math.random() < 0.5 ? 'happy' : 'heart',
-      text: pickSpeechLine('happy'),
-    };
-  }
-  if (Math.random() < 0.42) {
-    return { bubble: 'happy', text: pickSpeechLine('walking') };
-  }
-  return { bubble: 'none' };
+export function archivePartnerForHome(
+  partner: Partner,
+  season: number,
+  day: number,
+  isGrandChampion: boolean
+): Partner {
+  const today = formatTodayLabel();
+  const alreadyHall = Boolean(partner.isHallOfFame);
+  const title =
+    partner.title ??
+    (isGrandChampion ? 'きずなのグランドチャンピオン' : 'おうちの殿堂パートナー');
+
+  const memories = alreadyHall
+    ? partner.memories
+    : [
+        ...partner.memories,
+        {
+          id: uid('mem'),
+          dateLabel: today,
+          season,
+          day,
+          title: 'おうちで殿堂入り！',
+          detail: `${partner.name}がおうちの殿堂パートナーになった。いつでもまた一緒に歩けるよ！`,
+          category: 'archive' as const,
+          partnerName: partner.name,
+        },
+      ];
+
+  return {
+    ...partner,
+    isHallOfFame: true,
+    archivedAt: partner.archivedAt ?? today,
+    title,
+    activity: 'idle',
+    activeFeedId: null,
+    activeTrainStat: null,
+    activePlayId: null,
+    actionProgress: 0,
+    actionDuration: 0,
+    trainingIntervention: null,
+    memories,
+  };
 }
 
-function stepSingleTick(
-  monsters: Monster[],
-  dt: number,
-  emitVisualEffects: boolean,
-  trainingBoom: boolean,
-  trainingFacilityUnlocked: boolean,
-  heatwaveFatigue: boolean
-): {
-  monsters: Monster[];
+export function isPartnerBusy(partner: Partner): boolean {
+  return (
+    partner.activity === 'eating' ||
+    partner.activity === 'training' ||
+    partner.activity === 'playing' ||
+    partner.activity === 'petting' ||
+    partner.activity === 'washing' ||
+    partner.activity === 'curing' ||
+    partner.activity === 'resting'
+  );
+}
+
+export function startFeedAction(partner: Partner, feedId: FeedId): Partner {
+  return {
+    ...partner,
+    activity: 'eating',
+    activeFeedId: feedId,
+    activeTrainStat: null,
+    activePlayId: null,
+    trainingIntervention: null,
+    actionProgress: 0,
+    actionDuration: ACTION_DURATIONS.feed,
+    targetX: FEED_TROUGH_POS.x + randRange(-8, 12),
+    targetY: FEED_TROUGH_POS.y + randRange(16, 24),
+    bubble: 'hungry',
+    bubbleText: `${FEED_OPTION_MAP[feedId].shortName}だー！`,
+    bubbleTimer: 3.5,
+  };
+}
+
+export function startTrainAction(partner: Partner, stat: StatKey): Partner {
+  const isDisliked = partner.dislikedTraining === stat;
+  const shouldTrigger = Math.random() < 0.65;
+  const triggerProgress = ACTION_DURATIONS.train * randRange(0.38, 0.58);
+
+  return {
+    ...partner,
+    activity: 'training',
+    activeTrainStat: stat,
+    activeFeedId: null,
+    activePlayId: null,
+    actionProgress: 0,
+    actionDuration: ACTION_DURATIONS.train,
+    targetX: TRAIN_POST_POS.x + randRange(-14, 6),
+    targetY: TRAIN_POST_POS.y + randRange(16, 26),
+    trainingIntervention: {
+      shouldTrigger,
+      triggerProgress,
+      active: false,
+      resolved: false,
+      choice: null,
+      promptText: isDisliked
+        ? 'ちょっとキツそう…どう声をかける？'
+        : 'いい調子で訓練中！どう声をかける？',
+    },
+    bubble: 'train',
+    bubbleText: isDisliked ? 'むむ…ちょっと苦手かも' : `${STAT_LABELS[stat]}きたえるぞ！`,
+    bubbleTimer: 3.5,
+  };
+}
+
+export function applyTrainingIntervention(
+  partner: Partner,
+  choice: TrainingInterventionChoice
+): { partner: Partner; floatingText: FloatingText } {
+  const nextMood = choice === 'easy' ? clamp(partner.mood + 6, 0, 100) : partner.mood;
+  const nextBond = clamp(partner.bond + 3, 0, MAX_BOND);
+  const bubbleText =
+    choice === 'push' ? 'よっしゃー！がんばるぞ！' : 'うん、マイペースでいくね♪';
+
+  const updated: Partner = {
+    ...partner,
+    mood: nextMood,
+    bond: nextBond,
+    trainingIntervention: partner.trainingIntervention
+      ? {
+          ...partner.trainingIntervention,
+          active: false,
+          resolved: true,
+          choice,
+        }
+      : null,
+    bubble: choice === 'push' ? 'sparkle' : 'heart',
+    bubbleText,
+    bubbleTimer: 4,
+  };
+
+  return {
+    partner: updated,
+    floatingText: {
+      id: uid('ft'),
+      x: partner.x,
+      y: partner.y - 34,
+      text: choice === 'push' ? '気合アップ！ 絆+3' : 'あんしん♪ 機嫌+6 絆+3',
+      color: choice === 'push' ? '#ffd866' : '#8ef0c0',
+      life: 0,
+      maxLife: 2.2,
+    },
+  };
+}
+
+export function startPlayAction(partner: Partner, playId: PlayId): Partner {
+  return {
+    ...partner,
+    activity: 'playing',
+    activePlayId: playId,
+    activeFeedId: null,
+    activeTrainStat: null,
+    trainingIntervention: null,
+    actionProgress: 0,
+    actionDuration: ACTION_DURATIONS.play,
+    targetX: PLAY_AREA_POS.x + randRange(-26, 26),
+    targetY: PLAY_AREA_POS.y + randRange(-14, 18),
+    bubble: 'play',
+    bubbleText: `${PLAY_OPTION_MAP[playId].name}わーい！`,
+    bubbleTimer: 3.5,
+  };
+}
+
+export function startPetAction(
+  partner: Partner,
+  currentDay: number,
+  approachX?: number,
+  approachY?: number
+): { partner: Partner; gotDailyBonus: boolean; floatingText: FloatingText; particles: RanchParticle[] } {
+  const isNewDay = partner.lastPetDay !== currentDay;
+  const countToday = isNewDay ? 0 : partner.petCountToday;
+  const gotDailyBonus = countToday < MAX_PETS_PER_DAY;
+  const nextCount = countToday + 1;
+
+  const bondGain =
+    countToday === 0 ? 6 : countToday === 1 ? 4 : countToday === 2 ? 3 : 0;
+  const moodGain =
+    countToday === 0 ? 7 : countToday === 1 ? 5 : countToday === 2 ? 3 : 1;
+  const growthGain = gotDailyBonus ? 4 : 0;
+
+  const pMeta = PERSONALITY_META[partner.personality];
+  const line = gotDailyBonus
+    ? pMeta.petLines[Math.floor(Math.random() * pMeta.petLines.length)]
+    : 'えへへ♪ 今日はいっぱい撫でてもらったよ';
+
+  const tx =
+    approachX !== undefined
+      ? clamp(approachX, RANCH_BOUNDS.minX, RANCH_BOUNDS.maxX)
+      : partner.x;
+  const ty =
+    approachY !== undefined
+      ? clamp(approachY, RANCH_BOUNDS.minY, RANCH_BOUNDS.maxY)
+      : partner.y;
+
+  const nextCareScore = clamp(partner.careScore + (gotDailyBonus ? 2.5 : 0), 0, 100);
+  const updated: Partner = {
+    ...partner,
+    mood: clamp(partner.mood + moodGain, 0, 100),
+    bond: clamp(partner.bond + bondGain, 0, MAX_BOND),
+    growthPoints: partner.growthPoints + growthGain,
+    careScore: nextCareScore,
+    careRank: computeCareRank(nextCareScore),
+    petCountToday: nextCount,
+    lastPetDay: currentDay,
+    activity: 'petting',
+    activeFeedId: null,
+    activeTrainStat: null,
+    activePlayId: null,
+    trainingIntervention: null,
+    actionProgress: 0,
+    actionDuration: ACTION_DURATIONS.pet,
+    targetX: tx,
+    targetY: ty,
+    bubble: 'heart',
+    bubbleText: line,
+    bubbleTimer: 4.2,
+  };
+
+  const particles: RanchParticle[] = Array.from({ length: 5 }, (_, i) => ({
+    id: uid('pt'),
+    x: partner.x + randRange(-12, 12),
+    y: partner.y - 18 - i * 2,
+    vx: randRange(-12, 12),
+    vy: randRange(-24, -12),
+    color: '#ff7096',
+    size: 3,
+    life: 0,
+    maxLife: 1.2 + i * 0.1,
+    kind: 'heart',
+  }));
+
+  return {
+    partner: updated,
+    gotDailyBonus,
+    floatingText: {
+      id: uid('ft'),
+      x: partner.x,
+      y: partner.y - 34,
+      text: gotDailyBonus
+        ? `なでなで♪ 絆+${bondGain} 機嫌+${moodGain}`
+        : 'なでなで♪（今日の絆ボーナス済み）',
+      color: '#ff96b8',
+      life: 0,
+      maxLife: 2.3,
+    },
+    particles,
+  };
+}
+
+export function startWashAction(partner: Partner): Partner {
+  return {
+    ...partner,
+    activity: 'washing',
+    activeFeedId: null,
+    activeTrainStat: null,
+    activePlayId: null,
+    trainingIntervention: null,
+    actionProgress: 0,
+    actionDuration: ACTION_DURATIONS.wash,
+    targetX: partner.x,
+    targetY: partner.y,
+    bubble: 'sparkle',
+    bubbleText: 'あわあわ〜♪',
+    bubbleTimer: 3.5,
+  };
+}
+
+export function startCureAction(partner: Partner): Partner {
+  return {
+    ...partner,
+    activity: 'curing',
+    activeFeedId: null,
+    activeTrainStat: null,
+    activePlayId: null,
+    trainingIntervention: null,
+    actionProgress: 0,
+    actionDuration: ACTION_DURATIONS.cure,
+    targetX: partner.x,
+    targetY: partner.y,
+    bubble: 'medicine',
+    bubbleText: 'くすり飲むね…',
+    bubbleTimer: 3.5,
+  };
+}
+
+export function startRestAction(partner: Partner): Partner {
+  return {
+    ...partner,
+    activity: 'resting',
+    activeFeedId: null,
+    activeTrainStat: null,
+    activePlayId: null,
+    trainingIntervention: null,
+    actionProgress: 0,
+    actionDuration: ACTION_DURATIONS.rest,
+    targetX: partner.x,
+    targetY: partner.y,
+    bubble: 'sleep',
+    bubbleText: 'すやすや…',
+    bubbleTimer: 4,
+  };
+}
+
+// Automatic baby -> child growth only.
+// child -> youth and youth -> mature are player-chosen conditional evolutions!
+export function checkGrowthUpgrade(
+  partner: Partner,
+  season: number,
+  day: number
+): { partner: Partner; growthEvent: PendingGrowthEvent | null } {
+  if (partner.stage !== 'baby') {
+    return { partner, growthEvent: null };
+  }
+  const meta = STAGE_META.baby;
+  if (meta.nextThreshold === null || partner.growthPoints < meta.nextThreshold) {
+    return { partner, growthEvent: null };
+  }
+
+  const nextMeta = STAGE_META.child;
+  const today = formatTodayLabel();
+  const memory = {
+    id: uid('mem'),
+    dateLabel: today,
+    season,
+    day,
+    title: '少年期に成長した！',
+    detail: `すくすく育った${partner.name}が少年期へ！能力上限が${nextMeta.statCap}になり、進化の予告が解放された。`,
+    category: 'growth' as const,
+    partnerName: partner.name,
+  };
+
+  return {
+    partner: {
+      ...partner,
+      stage: 'child',
+      formId: 'child',
+      mood: clamp(partner.mood + 15, 0, 100),
+      bond: clamp(partner.bond + 10, 0, MAX_BOND),
+      memories: [...partner.memories, memory],
+      bubble: 'sparkle',
+      bubbleText: '少年期になったよ！',
+      bubbleTimer: 5,
+    },
+    growthEvent: {
+      fromStage: 'baby',
+      toStage: 'child',
+      fromForm: 'baby',
+      toForm: 'child',
+      oldCap: meta.statCap,
+      newCap: nextMeta.statCap,
+      isEvolution: false,
+      memory,
+    },
+  };
+}
+
+// Player-triggered branching evolution (1st: child->youth, 2nd: youth->mature)
+export function evolvePartnerToForm(
+  partner: Partner,
+  targetFormId: PartnerFormId,
+  season: number,
+  day: number
+): { partner: Partner; event: PendingGrowthEvent } {
+  const form = PARTNER_FORMS[targetFormId];
+  const oldMeta = STAGE_META[partner.stage];
+  const newMeta = STAGE_META[form.stage];
+  const today = formatTodayLabel();
+
+  const memory = {
+    id: uid('mem'),
+    dateLabel: today,
+    season,
+    day,
+    title: `「${form.name}」へ進化した！`,
+    detail: `${partner.name}が${newMeta.label}「${form.name}」に進化！特技「${form.skillName}」を覚え、能力上限が${newMeta.statCap}になった。`,
+    category: 'evolution' as const,
+    partnerName: partner.name,
+  };
+
+  const nextPartner: Partner = {
+    ...partner,
+    stage: form.stage,
+    formId: form.id,
+    youthPath: form.youthPath ?? partner.youthPath,
+    matureStyle: form.matureStyle ?? partner.matureStyle,
+    evolutionGoal: partner.evolutionGoal === form.id ? null : partner.evolutionGoal,
+    favoritePlay: form.favoritePlay,
+    mood: clamp(partner.mood + 20, 0, 100),
+    bond: clamp(partner.bond + 15, 0, MAX_BOND),
+    memories: [...partner.memories, memory],
+    bubble: 'sparkle',
+    bubbleText: `「${form.name}」に進化したよ！`,
+    bubbleTimer: 6,
+  };
+
+  const event: PendingGrowthEvent = {
+    fromStage: partner.stage,
+    toStage: form.stage,
+    fromForm: partner.formId,
+    toForm: form.id,
+    oldCap: oldMeta.statCap,
+    newCap: newMeta.statCap,
+    learnedSkillName: form.skillName,
+    isEvolution: true,
+    memory,
+  };
+
+  return { partner: nextPartner, event };
+}
+
+export interface PartnerTickResult {
+  partner: Partner;
   floatingTexts: FloatingText[];
   particles: RanchParticle[];
-  completedTraining: boolean;
-  completedEating: boolean;
-  completedResting: boolean;
-} {
+  completedAction: Partner['activity'] | null;
+  completedFavFeed: boolean;
+  growthEvent: PendingGrowthEvent | null;
+  becameSick: boolean;
+  interventionTriggered: boolean;
+}
+
+export function stepPartnerTick(
+  partner: Partner,
+  dt: number,
+  equipment: EquipmentLevels,
+  season: number,
+  day: number,
+  isOfflineResume = false
+): PartnerTickResult {
+  let p = { ...partner, stats: { ...partner.stats } };
   const floatingTexts: FloatingText[] = [];
   const particles: RanchParticle[] = [];
-  let completedTraining = false;
-  let completedEating = false;
-  let completedResting = false;
+  let completedAction: Partner['activity'] | null = null;
+  let completedFavFeed = false;
+  let growthEvent: PendingGrowthEvent | null = null;
+  let becameSick = false;
+  let interventionTriggered = false;
 
-  const updated = monsters.map((orig) => {
-    const m: Monster = { ...orig, stats: { ...orig.stats } };
-    const personalityMeta = PERSONALITY_META[m.personality];
-    const hasTrait = (id: Monster['traits'][number]) => m.traits.includes(id);
+  // 1. Passive gentle care decay with lower bound of 20
+  const hungerDecay = 0.24 * dt;
+  const cleanDecay = 0.16 * dt;
+  const moodDecayRate =
+    (p.hunger <= 35 ? 0.24 : 0.14) + (p.cleanliness <= 35 ? 0.16 : 0) + (p.isSick ? 0.15 : 0);
+  const moodDecay = moodDecayRate * dt;
 
-    // Passive needs progression (with all 20 trait effects)
-    if (m.activity !== 'eating') {
-      const hungerTraitMul =
-        (hasTrait('big_eater') ? 1.18 : 1.0) *
-        (hasTrait('small_appetite') ? 0.75 : 1.0);
-      const hungerRate =
-        (m.activity === 'training' ? 1.15 : 0.45) *
-        personalityMeta.hungerRateMul *
-        hungerTraitMul;
-      m.hunger = clamp(m.hunger + hungerRate * dt, 0, 100);
+  if (p.hunger > PASSIVE_DECAY_FLOOR) {
+    p.hunger = Math.max(PASSIVE_DECAY_FLOOR, p.hunger - hungerDecay);
+  }
+  if (p.cleanliness > PASSIVE_DECAY_FLOOR) {
+    p.cleanliness = Math.max(PASSIVE_DECAY_FLOOR, p.cleanliness - cleanDecay);
+  }
+  if (p.mood > PASSIVE_DECAY_FLOOR) {
+    p.mood = Math.max(PASSIVE_DECAY_FLOOR, p.mood - moodDecay);
+  }
+
+  if (p.activity === 'idle' || p.activity === 'walking') {
+    if (p.fatigue > 10) {
+      p.fatigue = Math.max(10, p.fatigue - 0.12 * dt);
     }
+  }
 
-    // Gentle passive fatigue recovery only when standing idle (walking does not cure training fatigue)
-    if (m.activity === 'idle') {
-      const restMul =
-        personalityMeta.restRecoveryMul *
-        (hasTrait('carefree') ? 1.15 : 1.0) *
-        (hasTrait('nap_lover') ? 1.2 : 1.0) *
-        (hasTrait('small_appetite') ? 1.05 : 1.0) *
-        (hasTrait('night_owl') ? 0.9 : 1.0);
-      m.fatigue = clamp(m.fatigue - 0.06 * restMul * dt, 0, 100);
-    }
-
-    // Mood drift based on hunger, fatigue & traits
-    let moodDelta = 0;
-    if (m.hunger >= 75) moodDelta -= 1.0;
-    else if (m.hunger <= 30 && m.fatigue <= 35) moodDelta += 0.3;
-    if (m.fatigue >= 75) moodDelta -= 0.9;
-    if (hasTrait('cheerful')) moodDelta += 0.2;
-    if (hasTrait('photogenic')) moodDelta += 0.15;
-    if (moodDelta < 0) {
-      if (m.personality === 'calm') moodDelta *= 0.65;
-      if (hasTrait('showstopper') || hasTrait('carefree')) moodDelta *= 0.78;
-      if (hasTrait('cheerful')) moodDelta *= 0.72;
-      if (hasTrait('moody')) moodDelta *= 1.15;
-    }
-    m.mood = clamp(m.mood + moodDelta * dt, 0, 100);
-
-    // Bubble countdown
-    if (m.bubbleTimer > 0) {
-      m.bubbleTimer = Math.max(0, m.bubbleTimer - dt);
-      if (
-        m.bubbleTimer === 0 &&
-        (m.activity === 'idle' || m.activity === 'walking')
-      ) {
-        m.bubble = 'none';
-        m.bubbleText = undefined;
-      }
-    }
-
-    // Animation frame speed depends on activity
-    const walkMul =
-      personalityMeta.walkSpeedMul * (hasTrait('swift_step') ? 1.18 : 1.0);
-    const frameInterval =
-      m.activity === 'training'
-        ? 0.22
-        : m.activity === 'eating'
-          ? 0.26
-          : m.activity === 'resting'
-            ? 0.52
-            : m.activity === 'walking'
-              ? 0.34 / walkMul
-              : 0.65;
-
-    m.animTimer += dt;
-    if (m.animTimer >= frameInterval) {
-      m.animTimer -= frameInterval;
-      m.animFrame = m.animFrame === 0 ? 1 : 0;
-    }
-
-    // Handle active actions
-    if (m.activity === 'eating') {
-      const dx = m.targetX - m.x;
-      const dy = m.targetY - m.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 4) {
-        const moveStep = Math.min(dist, 42 * dt);
-        m.x += (dx / dist) * moveStep;
-        m.y += (dy / dist) * moveStep;
-        if (Math.abs(dx) > 0.5) m.facing = dx >= 0 ? 'right' : 'left';
-      } else {
-        m.actionProgress += dt;
-        if (emitVisualEffects && Math.random() < dt * 4.5) {
-          particles.push({
-            id: nextEffectId('p'),
-            x: m.x + (m.facing === 'right' ? 9 : -9),
-            y: m.y - 6,
-            vx: (Math.random() - 0.5) * 18,
-            vy: -14 - Math.random() * 10,
-            color: '#f2c45a',
-            size: 2,
-            life: 0.55,
-            maxLife: 0.55,
-            kind: 'crumb',
-          });
-        }
-      }
-
-      if (m.actionProgress >= m.actionDuration) {
-        const feed = m.eatingFeedId
-          ? FEED_MAP[m.eatingFeedId]
-          : FEED_MAP.crisp_grass;
-        m.hunger = clamp(m.hunger - feed.hungerRestore, 0, 100);
-        const gourmetMood = hasTrait('gourmet') ? 8 : 0;
-        m.mood = clamp(
-          m.mood + feed.moodGain + personalityMeta.feedBonus * 4 + gourmetMood,
-          0,
-          100
-        );
-
-        const gainedLabels: string[] = [];
-        let bigEaterUsed = false;
-        let gourmetUsed = false;
-        for (const statInfo of STAT_LIST) {
-          const baseGain = feed.statGains[statInfo.key] ?? 0;
-          if (baseGain > 0) {
-            let extra =
-              personalityMeta.feedBonus +
-              (m.personality === 'whimsical' && Math.random() < 0.35 ? 1 : 0);
-            if (hasTrait('big_eater') && !bigEaterUsed) {
-              extra += 1;
-              bigEaterUsed = true;
-            }
-            if (hasTrait('gourmet') && !gourmetUsed) {
-              extra += 1;
-              gourmetUsed = true;
-            }
-            if (hasTrait('showstopper') && statInfo.key === 'looks') {
-              extra += 1;
-            }
-            const totalGain = baseGain + extra;
-            m.stats[statInfo.key] += totalGain;
-            gainedLabels.push(`${statInfo.label}+${totalGain}`);
-          }
-        }
-
-        m.activity = 'idle';
-        m.eatingFeedId = undefined;
-        m.actionProgress = 0;
-        m.actionDuration = 0;
-        m.aiTimer = 2.0;
-        m.bubble = 'heart';
-        m.bubbleText = pickSpeechLine('eating');
-        m.bubbleTimer = 3.2;
-        completedEating = true;
-
-        if (emitVisualEffects) {
+  // 2. Sickness check (active play only)
+  if (!isOfflineResume && !p.isSick) {
+    if (p.cleanliness <= 30) {
+      p.lowCleanSeconds += dt;
+      if (p.lowCleanSeconds >= 28) {
+        p.lowCleanSeconds = 0;
+        if (Math.random() < 0.24) {
+          p.isSick = true;
+          becameSick = true;
+          p.bubble = 'sick';
+          p.bubbleText = 'うぅ…ちょっとだるいかも…';
+          p.bubbleTimer = 6;
           floatingTexts.push({
-            id: nextEffectId('ft'),
-            x: m.x,
-            y: m.y - 26,
-            text: gainedLabels.join(' '),
-            color: '#fff2a6',
-            life: 1.9,
-            maxLife: 1.9,
+            id: uid('ft'),
+            x: p.x,
+            y: p.y - 34,
+            text: '体調をくずした！くすりをあげよう',
+            color: '#d4a6ff',
+            life: 0,
+            maxLife: 2.8,
           });
-        }
-      }
-      return m;
-    }
-
-    if (m.activity === 'training') {
-      const dx = m.targetX - m.x;
-      const dy = m.targetY - m.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 5) {
-        const moveStep = Math.min(dist, 44 * dt);
-        m.x += (dx / dist) * moveStep;
-        m.y += (dy / dist) * moveStep;
-        if (Math.abs(dx) > 0.5) m.facing = dx >= 0 ? 'right' : 'left';
-      } else {
-        const speedMul =
-          (trainingBoom ? 1.28 : 1.0) *
-          (hasTrait('workaholic') ? 1.22 : 1.0) *
-          (hasTrait('bookworm') ? 1.1 : 1.0);
-        m.actionProgress += dt * speedMul;
-        if (Math.random() < dt * 1.4) {
-          m.facing = m.facing === 'right' ? 'left' : 'right';
-        }
-        if (emitVisualEffects && Math.random() < dt * 3.5) {
-          const isSparkle = Math.random() < 0.55;
-          particles.push({
-            id: nextEffectId('p'),
-            x: m.x + (Math.random() - 0.5) * 18,
-            y: m.y - 12 - Math.random() * 8,
-            vx: (Math.random() - 0.5) * 16,
-            vy: -16 - Math.random() * 10,
-            color: isSparkle ? '#f7d354' : '#7ad3f0',
-            size: 2,
-            life: 0.65,
-            maxLife: 0.65,
-            kind: isSparkle ? 'sparkle' : 'sweat',
-          });
-        }
-      }
-
-      if (m.actionProgress >= m.actionDuration) {
-        const statKey = m.trainingStat ?? 'speed';
-        const statInfo = STAT_LIST.find((s) => s.key === statKey)!;
-
-        let gain = 3;
-        if (m.mood >= 70) gain += 1;
-        if (m.mood < 30) gain = Math.max(1, gain - 1);
-        if (m.fatigue >= 70) gain = Math.max(1, gain - 1);
-        gain += personalityMeta.trainGainBonus;
-        if (m.personality === 'whimsical') {
-          const roll = Math.random();
-          if (roll > 0.65) gain += 2;
-          else if (roll < 0.2) gain = Math.max(1, gain - 1);
-        }
-
-        // Trait growth bonuses (all 20 traits accounted for)
-        if (hasTrait('glass_legs') && statKey === 'speed') gain += 2;
-        if (hasTrait('swift_step') && statKey === 'speed') gain += 1;
-        if (hasTrait('iron_will') && statKey === 'power') gain += 1;
-        if (hasTrait('herculean') && statKey === 'power') gain += 2;
-        if (hasTrait('night_owl') && statKey === 'wisdom') gain += 1;
-        if (hasTrait('bookworm') && statKey === 'wisdom') gain += 2;
-        if (hasTrait('showstopper') && statKey === 'looks') gain += 1;
-        if (hasTrait('photogenic') && statKey === 'looks') gain += 2;
-        if (hasTrait('tenacious') && statKey === 'toughness') gain += 1;
-        if (hasTrait('iron_hide') && statKey === 'toughness') gain += 2;
-        if (hasTrait('early_bloomer') && Math.random() < 0.35) gain += 1;
-        if (hasTrait('moody')) {
-          if (m.mood >= 70 && Math.random() < 0.35) gain += 2;
-          else if (m.mood < 45 && Math.random() < 0.25) gain = Math.max(1, gain - 1);
-        }
-
-        // Great Upheaval: Training Boom (+2 gain)
-        if (trainingBoom) gain += 2;
-        // Fame Unlock: Upgraded Training Facility (+2 gain)
-        if (trainingFacilityUnlocked) gain += 2;
-
-        let fatigueGain = 24;
-        if (hasTrait('tenacious')) fatigueGain = Math.round(fatigueGain * 0.8);
-        if (hasTrait('iron_hide')) fatigueGain = Math.round(fatigueGain * 0.88);
-        if (hasTrait('glass_legs')) fatigueGain = Math.round(fatigueGain * 1.18);
-        if (hasTrait('workaholic')) fatigueGain = Math.round(fatigueGain * 1.1);
-        if (heatwaveFatigue) fatigueGain = Math.round(fatigueGain * 1.25);
-
-        const hungerGain = 10 + (hasTrait('herculean') ? 3 : 0);
-        const stageStarMood = hasTrait('stage_star') ? 3 : 0;
-
-        m.stats[statKey] += gain;
-        m.fatigue = clamp(m.fatigue + fatigueGain, 0, 100);
-        m.hunger = clamp(m.hunger + hungerGain, 0, 100);
-        m.mood = clamp(
-          m.mood + (m.fatigue >= 75 ? -6 : 4) + stageStarMood,
-          0,
-          100
-        );
-
-        m.activity = 'idle';
-        m.trainingStat = undefined;
-        m.actionProgress = 0;
-        m.actionDuration = 0;
-        m.aiTimer = 2.0;
-        m.bubble = m.fatigue >= 70 ? 'tired' : 'happy';
-        m.bubbleText = `${statInfo.label}+${gain}!`;
-        m.bubbleTimer = 3.2;
-        completedTraining = true;
-
-        if (emitVisualEffects) {
-          floatingTexts.push({
-            id: nextEffectId('ft'),
-            x: m.x,
-            y: m.y - 26,
-            text: `${statInfo.label} +${gain}`,
-            color: '#9ef086',
-            life: 2.0,
-            maxLife: 2.0,
-          });
-        }
-      }
-      return m;
-    }
-
-    if (m.activity === 'resting') {
-      m.actionProgress += dt;
-      m.bubble = 'sleeping';
-      if (!m.bubbleText) {
-        m.bubbleText = pickSpeechLine('sleepy');
-      }
-      m.bubbleTimer = 1.0;
-
-      if (emitVisualEffects && Math.random() < dt * 2.6) {
-        particles.push({
-          id: nextEffectId('p'),
-          x: m.x + 8 + (Math.random() - 0.5) * 4,
-          y: m.y - 16,
-          vx: 4 + Math.random() * 3,
-          vy: -11 - Math.random() * 3,
-          color: '#f5f0dc',
-          size: 2,
-          life: 1.15,
-          maxLife: 1.15,
-          kind: 'zzz',
-        });
-      }
-
-      if (m.actionProgress >= m.actionDuration) {
-        const traitRestMul =
-          (hasTrait('carefree') ? 1.2 : 1.0) *
-          (hasTrait('nap_lover') ? 1.35 : 1.0) *
-          (hasTrait('small_appetite') ? 1.08 : 1.0) *
-          (hasTrait('night_owl') ? 0.88 : 1.0);
-        const totalFatigueRecovery = Math.round(
-          72 * personalityMeta.restRecoveryMul * traitRestMul
-        );
-        const prevFatigue = m.fatigue;
-        m.fatigue = clamp(Math.round(m.fatigue - totalFatigueRecovery), 0, 100);
-        const actualRecovered = Math.max(
-          0,
-          Math.round(prevFatigue - m.fatigue)
-        );
-        const moodGain = 12 + (hasTrait('nap_lover') ? 6 : 0);
-        m.mood = clamp(Math.round(m.mood + moodGain), 0, 100);
-
-        m.activity = 'idle';
-        m.actionProgress = 0;
-        m.actionDuration = 0;
-        m.aiTimer = 1.8;
-        m.bubble = 'happy';
-        m.bubbleText = pickSpeechLine('happy');
-        m.bubbleTimer = 3.4;
-        completedResting = true;
-
-        if (emitVisualEffects) {
-          floatingTexts.push({
-            id: nextEffectId('ft'),
-            x: m.x,
-            y: m.y - 24,
-            text:
-              actualRecovered > 0
-                ? `疲労-${actualRecovered} 機嫌+${moodGain}`
-                : `すっきり！ 機嫌+${moodGain}`,
-            color: '#a8e6cf',
-            life: 2.1,
-            maxLife: 2.1,
-          });
-        }
-      }
-      return m;
-    }
-
-    // Autonomous wandering & idle behavior
-    m.aiTimer -= dt;
-
-    if (m.activity === 'walking') {
-      const dx = m.targetX - m.x;
-      const dy = m.targetY - m.y;
-      const dist = Math.hypot(dx, dy);
-      const fatigueSlowdown = m.fatigue >= 72 ? 0.65 : 1.0;
-      const speed = 22 * walkMul * fatigueSlowdown;
-
-      if (dist <= 3 || m.aiTimer <= 0) {
-        m.activity = 'idle';
-        m.aiTimer = (1.4 + Math.random() * 2.4) * personalityMeta.pauseMul;
-        if (m.bubbleTimer <= 0) {
-          const speech = pickStatusSpeech(m);
-          if (speech.bubble !== 'none' && Math.random() < 0.78) {
-            m.bubble = speech.bubble;
-            m.bubbleText = speech.text;
-            m.bubbleTimer = 3.6;
-          }
-        }
-      } else {
-        const step = Math.min(dist, speed * dt);
-        m.x = clamp(
-          m.x + (dx / dist) * step,
-          PASTURE_BOUNDS.minX,
-          PASTURE_BOUNDS.maxX
-        );
-        m.y = clamp(
-          m.y + (dy / dist) * step,
-          PASTURE_BOUNDS.minY,
-          PASTURE_BOUNDS.maxY
-        );
-        if (Math.abs(dx) > 0.3) {
-          m.facing = dx >= 0 ? 'right' : 'left';
         }
       }
     } else {
-      if (m.aiTimer <= 0) {
-        const nextPt = pickRandomPasturePoint();
-        m.targetX = nextPt.x;
-        m.targetY = nextPt.y;
-        m.facing = nextPt.x >= m.x ? 'right' : 'left';
-        m.activity = 'walking';
-        m.aiTimer = 2.6 + Math.random() * 3.4;
+      p.lowCleanSeconds = Math.max(0, p.lowCleanSeconds - dt * 0.5);
+    }
+  }
 
-        if (m.bubbleTimer <= 0) {
-          if (m.hunger >= 66) {
-            m.bubble = 'hungry';
-            m.bubbleText = pickSpeechLine('gloomy');
-            m.bubbleTimer = 3.4;
-          } else if (m.fatigue >= 68) {
-            m.bubble = 'tired';
-            m.bubbleText = pickSpeechLine('sleepy');
-            m.bubbleTimer = 3.4;
-          } else if (m.mood <= 36) {
-            m.bubble = 'gloomy';
-            m.bubbleText = pickSpeechLine('gloomy');
-            m.bubbleTimer = 3.4;
-          } else if (Math.random() < 0.35) {
-            m.bubble = m.mood >= 76 ? 'happy' : 'heart';
-            m.bubbleText = pickSpeechLine(m.mood >= 76 ? 'happy' : 'walking');
-            m.bubbleTimer = 3.2;
-          }
-        }
+  // 3. Rolling care rank
+  const instantCare =
+    (p.hunger + p.mood + p.cleanliness + (100 - p.fatigue)) / 4 - (p.isSick ? 18 : 0);
+  const blend = Math.min(1, dt * 0.03);
+  p.careScore = clamp(p.careScore * (1 - blend) + instantCare * blend, 0, 100);
+  p.careRank = computeCareRank(p.careScore);
+
+  // 4. Animation & bubble timer
+  p.animTimer += dt;
+  const animInterval = p.activity === 'resting' ? 0.65 : p.activity === 'training' ? 0.28 : 0.42;
+  if (p.animTimer >= animInterval) {
+    p.animTimer = 0;
+    p.animFrame = p.animFrame === 0 ? 1 : 0;
+  }
+
+  if (p.bubbleTimer > 0) {
+    p.bubbleTimer = Math.max(0, p.bubbleTimer - dt);
+    if (p.bubbleTimer === 0) {
+      p.bubble = 'none';
+      p.bubbleText = undefined;
+    }
+  }
+
+  // 5. Movement
+  const canMove =
+    p.activity !== 'resting' && p.activity !== 'washing' && p.activity !== 'curing';
+  if (canMove) {
+    const dx = p.targetX - p.x;
+    const dy = p.targetY - p.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 1.5) {
+      const moveSpeed =
+        p.activity === 'playing'
+          ? 42
+          : p.activity === 'petting'
+            ? 56
+            : p.activity === 'eating' || p.activity === 'training'
+              ? 48
+              : 24;
+      const step = Math.min(dist, moveSpeed * dt);
+      p.x += (dx / dist) * step;
+      p.y += (dy / dist) * step;
+      if (Math.abs(dx) > 0.5) {
+        p.facing = dx < 0 ? 'left' : 'right';
+      }
+      if (p.activity === 'idle') {
+        p.activity = 'walking';
+      }
+    } else if (p.activity === 'walking') {
+      p.activity = 'idle';
+      p.idleTimer = randRange(2.2, 5.0);
+    }
+  }
+
+  // 6. Idle wandering
+  if (p.activity === 'idle') {
+    p.idleTimer -= dt;
+    if (p.idleTimer <= 0) {
+      p.targetX = randRange(RANCH_BOUNDS.minX + 12, RANCH_BOUNDS.maxX - 12);
+      p.targetY = randRange(RANCH_BOUNDS.minY + 12, RANCH_BOUNDS.maxY - 12);
+      p.activity = 'walking';
+      p.idleTimer = randRange(2.5, 5.5);
+
+      if (!isOfflineResume && p.bubble === 'none' && !p.isSick && Math.random() < 0.25) {
+        const lines = PERSONALITY_META[p.personality].idleLines;
+        p.bubble = 'sparkle';
+        p.bubbleText = lines[Math.floor(Math.random() * lines.length)];
+        p.bubbleTimer = 3.5;
+      }
+    }
+  }
+
+  // 7. Timed action progression
+  if (isPartnerBusy(p) && p.actionDuration > 0) {
+    const waitingForIntervention =
+      p.activity === 'training' &&
+      p.trainingIntervention?.active &&
+      !p.trainingIntervention.resolved &&
+      !isOfflineResume;
+
+    if (!waitingForIntervention) {
+      p.actionProgress += dt;
+    }
+
+    if (
+      p.activity === 'training' &&
+      p.trainingIntervention &&
+      p.trainingIntervention.shouldTrigger &&
+      !p.trainingIntervention.active &&
+      !p.trainingIntervention.resolved &&
+      p.actionProgress >= p.trainingIntervention.triggerProgress &&
+      !isOfflineResume
+    ) {
+      p.trainingIntervention = {
+        ...p.trainingIntervention,
+        active: true,
+      };
+      interventionTriggered = true;
+    }
+
+    if (!isOfflineResume && Math.random() < dt * 2.2) {
+      if (p.activity === 'resting') {
+        particles.push({
+          id: uid('pt'),
+          x: p.x + 12,
+          y: p.y - 20,
+          vx: 4,
+          vy: -12,
+          color: '#fcfaf2',
+          size: 3,
+          life: 0,
+          maxLife: 1.5,
+          kind: 'zzz',
+        });
+      } else if (p.activity === 'washing') {
+        particles.push({
+          id: uid('pt'),
+          x: p.x + randRange(-14, 14),
+          y: p.y - randRange(4, 22),
+          vx: randRange(-8, 8),
+          vy: randRange(-18, -8),
+          color: '#9ee8ff',
+          size: 3,
+          life: 0,
+          maxLife: 1.1,
+          kind: 'bubble',
+        });
+      } else if (p.activity === 'playing') {
+        particles.push({
+          id: uid('pt'),
+          x: p.x + randRange(-12, 12),
+          y: p.y - randRange(8, 22),
+          vx: randRange(-14, 14),
+          vy: randRange(-20, -10),
+          color: '#ffd866',
+          size: 3,
+          life: 0,
+          maxLife: 0.9,
+          kind: 'square',
+        });
+      } else if (p.activity === 'training') {
+        particles.push({
+          id: uid('pt'),
+          x: p.x + randRange(-10, 10),
+          y: p.y - randRange(12, 22),
+          vx: randRange(-16, 16),
+          vy: randRange(-22, -10),
+          color: '#8cdbff',
+          size: 2,
+          life: 0,
+          maxLife: 0.8,
+          kind: 'square',
+        });
       }
     }
 
-    return m;
-  });
+    if (p.actionProgress >= p.actionDuration) {
+      const done = p.activity;
+      completedAction = done;
+      const cap = STAGE_META[p.stage].statCap;
+
+      if (done === 'eating' && p.activeFeedId) {
+        const feed = FEED_OPTION_MAP[p.activeFeedId];
+        const isFav = p.favoriteFeed === feed.id;
+        if (isFav) completedFavFeed = true;
+        p.hunger = clamp(p.hunger + feed.hungerGain, 0, 100);
+        const moodUp = feed.moodGain + (isFav ? 12 : 0);
+        const bondUp = feed.bondGain + (isFav ? 6 : 0);
+        p.mood = clamp(p.mood + moodUp, 0, 100);
+        p.bond = clamp(p.bond + bondUp, 0, MAX_BOND);
+        p.growthPoints += isFav ? 10 : 7;
+        p.careScore = clamp(p.careScore + 4, 0, 100);
+
+        const gainedLabels: string[] = [];
+        for (const [k, amt] of Object.entries(feed.statBoost) as [StatKey, number][]) {
+          const before = p.stats[k];
+          p.stats[k] = clamp(before + amt, 0, cap);
+          const diff = p.stats[k] - before;
+          if (diff > 0) gainedLabels.push(`${STAT_LABELS[k]}+${diff}`);
+        }
+
+        p.bubble = isFav ? 'heart' : 'sparkle';
+        p.bubbleText = isFav ? 'だいすきな味だー！最高！' : 'おいしかった！ごちそうさま♪';
+        p.bubbleTimer = 4.5;
+
+        const statText = gainedLabels.length > 0 ? ` ${gainedLabels.join(' ')}` : '';
+        floatingTexts.push({
+          id: uid('ft'),
+          x: p.x,
+          y: p.y - 36,
+          text: isFav
+            ? `大好物！おなか+${feed.hungerGain} 絆+${bondUp}${statText}`
+            : `おなか+${feed.hungerGain} 絆+${bondUp}${statText}`,
+          color: isFav ? '#ff96c5' : '#9be880',
+          life: 0,
+          maxLife: 2.6,
+        });
+      } else if (done === 'training' && p.activeTrainStat) {
+        const statKey = p.activeTrainStat;
+        const menu = TRAINING_MENU_MAP[statKey];
+        const isDisliked = p.dislikedTraining === statKey;
+        const gearLv = equipment[statKey] ?? 0;
+        const choice = p.trainingIntervention?.choice ?? null;
+
+        let mult = 1.0;
+        if (isDisliked) mult *= 0.7;
+        if (p.personality === 'hardworking') mult *= 1.1;
+        if (p.mood >= 80) mult *= 1.1;
+        if (choice === 'push') mult *= 1.45;
+        if (choice === 'easy') mult *= 0.85;
+
+        const rawGain = Math.max(1, Math.round((menu.baseGain + gearLv * 3) * mult));
+        const before = p.stats[statKey];
+        p.stats[statKey] = clamp(before + rawGain, 0, cap);
+        const actualGain = p.stats[statKey] - before;
+
+        let fatigueDelta = menu.fatigueCost;
+        if (choice === 'push') fatigueDelta += 9;
+        if (choice === 'easy') fatigueDelta = Math.max(6, fatigueDelta - 8);
+
+        p.fatigue = clamp(p.fatigue + fatigueDelta, 0, 100);
+        p.hunger = clamp(p.hunger - menu.hungerCost, 0, 100);
+        p.cleanliness = clamp(p.cleanliness - menu.cleanCost, 0, 100);
+        if (isDisliked) {
+          p.mood = clamp(p.mood - 8, 0, 100);
+        }
+        const bondUp = 3;
+        p.bond = clamp(p.bond + bondUp, 0, MAX_BOND);
+        p.growthPoints += 16;
+
+        p.bubble = isDisliked ? 'gloomy' : 'sparkle';
+        p.bubbleText =
+          actualGain === 0
+            ? `今は${STAT_LABELS[statKey]}がいっぱいだよ！`
+            : isDisliked
+              ? `ふぅ…苦手だけどがんばったよ！`
+              : `${STAT_LABELS[statKey]}が${actualGain}のびたよ！`;
+        p.bubbleTimer = 4.5;
+
+        floatingTexts.push({
+          id: uid('ft'),
+          x: p.x,
+          y: p.y - 36,
+          text:
+            actualGain > 0
+              ? `${STAT_LABELS[statKey]}+${actualGain} 疲労+${fatigueDelta} 絆+${bondUp}`
+              : `${STAT_LABELS[statKey]}上限(${cap}) 絆+${bondUp}`,
+          color: STAT_COLORS[statKey],
+          life: 0,
+          maxLife: 2.7,
+        });
+      } else if (done === 'playing' && p.activePlayId) {
+        const play = PLAY_OPTION_MAP[p.activePlayId];
+        const isFav = p.favoritePlay === play.id;
+        const moodUp = play.moodGain + (isFav ? 10 : 0);
+        const bondUp = play.bondGain + (isFav ? 7 : 0);
+        p.mood = clamp(p.mood + moodUp, 0, 100);
+        p.bond = clamp(p.bond + bondUp, 0, MAX_BOND);
+        p.fatigue = clamp(p.fatigue + play.fatigueCost, 0, 100);
+        p.cleanliness = clamp(p.cleanliness - play.cleanCost, 0, 100);
+        p.growthPoints += isFav ? 12 : 9;
+        p.careScore = clamp(p.careScore + 4, 0, 100);
+
+        const gainedLabels: string[] = [];
+        for (const [k, amt] of Object.entries(play.statBoost) as [StatKey, number][]) {
+          const before = p.stats[k];
+          p.stats[k] = clamp(before + amt, 0, cap);
+          const diff = p.stats[k] - before;
+          if (diff > 0) gainedLabels.push(`${STAT_LABELS[k]}+${diff}`);
+        }
+
+        p.bubble = 'heart';
+        p.bubbleText = isFav ? 'これがいちばん楽しい〜！' : 'すっごく楽しかったよ！';
+        p.bubbleTimer = 4.5;
+
+        const statText = gainedLabels.length > 0 ? ` ${gainedLabels.join(' ')}` : '';
+        floatingTexts.push({
+          id: uid('ft'),
+          x: p.x,
+          y: p.y - 36,
+          text: isFav
+            ? `お気に入り！機嫌+${moodUp} 絆+${bondUp}${statText}`
+            : `機嫌+${moodUp} 絆+${bondUp}${statText}`,
+          color: '#ffd866',
+          life: 0,
+          maxLife: 2.7,
+        });
+      } else if (done === 'washing') {
+        p.cleanliness = clamp(p.cleanliness + 65, 0, 100);
+        p.lowCleanSeconds = 0;
+        p.mood = clamp(p.mood + 6, 0, 100);
+        p.bond = clamp(p.bond + 3, 0, MAX_BOND);
+        p.growthPoints += 6;
+        p.careScore = clamp(p.careScore + 5, 0, 100);
+
+        p.bubble = 'sparkle';
+        p.bubbleText = 'ぴかぴかサッパリ〜♪';
+        p.bubbleTimer = 4.2;
+
+        floatingTexts.push({
+          id: uid('ft'),
+          x: p.x,
+          y: p.y - 36,
+          text: 'ぴかぴか！清潔+65 絆+3',
+          color: '#8ee8ff',
+          life: 0,
+          maxLife: 2.5,
+        });
+      } else if (done === 'curing') {
+        p.isSick = false;
+        p.lowCleanSeconds = 0;
+        p.cleanliness = clamp(p.cleanliness + 25, 0, 100);
+        p.mood = clamp(p.mood + 14, 0, 100);
+        p.bond = clamp(p.bond + 5, 0, MAX_BOND);
+        p.careScore = clamp(p.careScore + 6, 0, 100);
+
+        p.memories = [
+          ...p.memories,
+          {
+            id: uid('mem'),
+            dateLabel: formatTodayLabel(),
+            season,
+            day,
+            title: '病気から元気に回復！',
+            detail: `やさしい看病とくすりのおかげで、${p.name}がすっかり元気になった！`,
+            category: 'cure',
+            partnerName: p.name,
+          },
+        ];
+
+        p.bubble = 'heart';
+        p.bubbleText = 'ありがとう！すっかり元気になったよ！';
+        p.bubbleTimer = 4.8;
+
+        floatingTexts.push({
+          id: uid('ft'),
+          x: p.x,
+          y: p.y - 36,
+          text: '病気がなおった！絆+5',
+          color: '#7ef09c',
+          life: 0,
+          maxLife: 2.8,
+        });
+      } else if (done === 'resting') {
+        const recover = Math.min(p.fatigue, 68);
+        p.fatigue = clamp(p.fatigue - 68, 0, 100);
+        p.mood = clamp(p.mood + 10, 0, 100);
+        p.bond = clamp(p.bond + 2, 0, MAX_BOND);
+        p.growthPoints += 5;
+        p.careScore = clamp(p.careScore + 3, 0, 100);
+
+        p.bubble = 'sparkle';
+        p.bubbleText = 'ぐっすり眠れたよ！元気いっぱい！';
+        p.bubbleTimer = 4.5;
+
+        floatingTexts.push({
+          id: uid('ft'),
+          x: p.x,
+          y: p.y - 36,
+          text: `すっきり！疲労-${Math.round(recover)} 機嫌+10`,
+          color: '#8ef0c0',
+          life: 0,
+          maxLife: 2.6,
+        });
+      }
+
+      p.careRank = computeCareRank(p.careScore);
+      p.activity = 'idle';
+      p.activeFeedId = null;
+      p.activeTrainStat = null;
+      p.activePlayId = null;
+      p.trainingIntervention = null;
+      p.actionProgress = 0;
+      p.actionDuration = 0;
+      p.idleTimer = 1.6;
+
+      const upgraded = checkGrowthUpgrade(p, season, day);
+      p = upgraded.partner;
+      growthEvent = upgraded.growthEvent;
+    }
+  }
 
   return {
-    monsters: updated,
+    partner: p,
     floatingTexts,
     particles,
-    completedTraining,
-    completedEating,
-    completedResting,
-  };
-}
-
-export function advanceSimulation(
-  monsters: Monster[],
-  seasonTimeLeft: number,
-  deltaGameSeconds: number,
-  trainingBoom = false,
-  trainingFacilityUnlocked = false,
-  heatwaveFatigue = false
-): SimulationResult {
-  const effectiveDelta = Math.max(0, Math.min(deltaGameSeconds, seasonTimeLeft));
-  const nextTimeLeft = Math.max(0, seasonTimeLeft - effectiveDelta);
-  const seasonEnded = nextTimeLeft <= 0.0001;
-
-  if (effectiveDelta <= 0) {
-    return {
-      monsters,
-      seasonTimeLeft: nextTimeLeft,
-      seasonEnded,
-      newFloatingTexts: [],
-      newParticles: [],
-      completedTraining: false,
-      completedEating: false,
-      completedResting: false,
-    };
-  }
-
-  const isCatchUp = effectiveDelta > 1.0;
-  const maxStep = isCatchUp ? 0.25 : 0.1;
-
-  let remaining = effectiveDelta;
-  let currentMonsters = monsters;
-  const allTexts: FloatingText[] = [];
-  const allParticles: RanchParticle[] = [];
-  let completedTraining = false;
-  let completedEating = false;
-  let completedResting = false;
-
-  while (remaining > 0.0001) {
-    const step = Math.min(remaining, maxStep);
-    remaining -= step;
-    const emitEffects = !isCatchUp || remaining < 0.5;
-    const res = stepSingleTick(
-      currentMonsters,
-      step,
-      emitEffects,
-      trainingBoom,
-      trainingFacilityUnlocked,
-      heatwaveFatigue
-    );
-    currentMonsters = res.monsters;
-    if (res.floatingTexts.length > 0) allTexts.push(...res.floatingTexts);
-    if (res.particles.length > 0) allParticles.push(...res.particles);
-    if (res.completedTraining) completedTraining = true;
-    if (res.completedEating) completedEating = true;
-    if (res.completedResting) completedResting = true;
-  }
-
-  return {
-    monsters: currentMonsters,
-    seasonTimeLeft: nextTimeLeft,
-    seasonEnded,
-    newFloatingTexts: allTexts,
-    newParticles: allParticles,
-    completedTraining,
-    completedEating,
-    completedResting,
+    completedAction,
+    completedFavFeed,
+    growthEvent,
+    becameSick,
+    interventionTriggered,
   };
 }

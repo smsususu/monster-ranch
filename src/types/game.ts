@@ -1,172 +1,105 @@
-export type BaseSpeciesId =
-  | 'mocorin'
-  | 'gaodon'
-  | 'fukuron'
-  | 'kabutos'
-  | 'shizukun'
-  | 'hinokon'
-  | 'raipii'
-  | 'morikuma';
+export type EggColor = 'red' | 'blue' | 'green' | 'yellow';
 
-export type HybridSpeciesId =
-  | 'mocodon'
-  | 'fuwakuron'
-  | 'mokobuto'
-  | 'gaokuron'
-  | 'gaobuto'
-  | 'fukubuto'
-  | 'yukemurin'
-  | 'hasurin'
-  | 'raishizu'
-  | 'dorogame';
+export type GrowthStage = 'baby' | 'child' | 'youth' | 'mature';
 
-export type SpeciesId = BaseSpeciesId | HybridSpeciesId;
+export type YouthPath = 'power' | 'speed' | 'wit';
+export type MatureStyle = 'sturdy' | 'sparkle' | 'bond';
 
-export type ElementAttr = 'fire' | 'water' | 'grass' | 'thunder' | 'earth';
+export type PartnerFormId =
+  | 'baby'
+  | 'child'
+  | 'youth_power'
+  | 'youth_speed'
+  | 'youth_wit'
+  | 'guardian'
+  | 'hero'
+  | 'buddy'
+  | 'runner_kai'
+  | 'star'
+  | 'wind'
+  | 'tactician'
+  | 'mage'
+  | 'sage';
 
-export type SeasonOfYear = 'spring' | 'summer' | 'autumn' | 'winter';
-
-export type ThemeTopicId =
-  | 'speed'
-  | 'power'
-  | 'wisdom'
-  | 'looks'
-  | 'toughness'
-  | 'attribute';
-
-export type TrendId =
-  | 'looks_boom'
-  | 'speed_boom'
-  | 'power_boom'
-  | 'wisdom_boom'
-  | 'toughness_boom'
-  | 'attr_boom'
-  | 'hybrid_boom'
-  | 'allround_boom';
-
-export type UpheavalKind =
-  | 'attr_ban'
-  | 'feed_surge'
-  | 'training_boom'
-  | 'harvest_festival'
-  | 'prize_festival'
-  | 'heatwave_fatigue';
-
-export interface ActiveUpheaval {
-  kind: UpheavalKind;
-  bannedAttribute?: ElementAttr;
-}
-
-export type LeagueType = 'regular' | 'theme';
-export type LeagueTier = 'standard' | 'upper';
-
-export type FameUnlockId =
-  | 'egg_shop'
-  | 'training_facility'
-  | 'visitor_breeding'
-  | 'upper_league'
-  | 'ranch_expansion';
-
-export type AchievementId =
-  | 'first_win'
-  | 'shiny_born'
-  | 'gen_3'
-  | 'specialist_win'
-  | 'underdog_podium'
-  | 'ten_wins'
-  | 'ten_retirees'
-  | 'dex_half'
-  | 'hybrid_born'
-  | 'grand_prix_clear';
-
-export interface DexRecord {
-  species: SpeciesId[];
-  variants: SpeciesId[];
-  traits: TraitId[];
-}
-
-export interface VisitorMonster {
-  id: string;
-  name: string;
-  species: SpeciesId;
-  isVariant: boolean;
-  personality: PersonalityId;
-  traits: TraitId[];
-  stats: Record<StatKey, number>;
-  generation: number;
-}
-
-export type StatKey = 'speed' | 'power' | 'wisdom' | 'looks' | 'toughness';
+export type SkillAffinity = 'power' | 'speed' | 'wit';
 
 export type PersonalityId =
   | 'hardworking'
-  | 'relaxed'
+  | 'laidback'
   | 'whimsical'
-  | 'glutton'
-  | 'calm';
+  | 'clingy'
+  | 'earnest'
+  | 'playful';
 
-export type TraitId =
-  | 'big_eater'
-  | 'night_owl'
-  | 'glass_legs'
-  | 'tenacious'
-  | 'early_bloomer'
-  | 'showstopper'
-  | 'iron_will'
-  | 'carefree'
-  | 'swift_step'
-  | 'herculean'
-  | 'bookworm'
-  | 'photogenic'
-  | 'iron_hide'
-  | 'small_appetite'
-  | 'cheerful'
-  | 'moody'
-  | 'workaholic'
-  | 'nap_lover'
-  | 'stage_star'
-  | 'gourmet';
+export type FeedId = 'basic' | 'meat' | 'veggie' | 'sweet';
 
-export type SpeechCategory =
-  | 'walking'
-  | 'eating'
-  | 'training'
-  | 'sleepy'
-  | 'happy'
-  | 'gloomy';
+export type PlayId = 'ball' | 'tag' | 'blocks';
 
-export type FeedId = 'crisp_grass' | 'power_meat' | 'spark_berry';
+export type StatKey = 'speed' | 'power' | 'wit' | 'charm' | 'tough';
 
-export type SpeedMultiplier = 1 | 2 | 4;
+export type CareRank = 'S' | 'A' | 'B' | 'C';
 
-export type ShopTier = 'basic' | 'shiny_egg' | 'rare_hybrid';
+export type BodyColorId =
+  | 'coral'
+  | 'aqua'
+  | 'leaf'
+  | 'sunny'
+  | 'lavender'
+  | 'apricot'
+  | 'mint'
+  | 'cream';
 
-export type GamePhase =
-  | 'START'
-  | 'PARTNER_SELECT'
-  | 'RANCH'
-  | 'TOURNAMENT'
-  | 'SETTLEMENT'
-  | 'CLEAR'
-  | 'RETIREMENT';
+export type PatternId =
+  | 'plain'
+  | 'spots'
+  | 'stripes'
+  | 'heart'
+  | 'starlight'
+  | 'rainbow';
 
-export type MonsterActivityType =
+export type DecorationId =
+  | 'flowerbed'
+  | 'lantern'
+  | 'windmill'
+  | 'bench'
+  | 'fountain'
+  | 'arch';
+
+export type AccessoryId =
+  | 'ribbon_red'
+  | 'ribbon_blue'
+  | 'flower_crown'
+  | 'straw_hat'
+  | 'scarf_star'
+  | 'mini_crown';
+
+export interface LearnedSkill {
+  id: string;
+  name: string;
+  affinity: SkillAffinity;
+  power: number;
+  maxUses: number;
+  description: string;
+}
+
+export interface PartnerStats {
+  speed: number;
+  power: number;
+  wit: number;
+  charm: number;
+  tough: number;
+}
+
+export type PartnerActivity =
   | 'idle'
   | 'walking'
   | 'eating'
   | 'training'
+  | 'playing'
+  | 'petting'
+  | 'washing'
+  | 'curing'
   | 'resting';
-
-export type BubbleIconType =
-  | 'none'
-  | 'hungry'
-  | 'tired'
-  | 'happy'
-  | 'gloomy'
-  | 'eating'
-  | 'training'
-  | 'sleeping'
-  | 'heart';
 
 export type SpritePose =
   | 'walk1'
@@ -176,128 +109,317 @@ export type SpritePose =
   | 'train1'
   | 'train2'
   | 'sleep1'
-  | 'sleep2';
+  | 'sleep2'
+  | 'play1'
+  | 'play2'
+  | 'happy1'
+  | 'happy2'
+  | 'sick1'
+  | 'sick2';
 
-export interface PedigreeParentInfo {
-  fatherId?: string;
-  fatherName: string;
-  fatherSpecies: SpeciesId;
-  motherId?: string;
-  motherName: string;
-  motherSpecies: SpeciesId;
-  isVisitorMother?: boolean;
+export type BubbleIconType =
+  | 'none'
+  | 'hungry'
+  | 'tired'
+  | 'gloomy'
+  | 'dirty'
+  | 'sick'
+  | 'heart'
+  | 'sparkle'
+  | 'train'
+  | 'sleep'
+  | 'play'
+  | 'medicine';
+
+export type TrainingInterventionChoice = 'push' | 'easy';
+
+export interface TrainingInterventionState {
+  shouldTrigger: boolean;
+  triggerProgress: number;
+  active: boolean;
+  resolved: boolean;
+  choice: TrainingInterventionChoice | null;
+  promptText: string;
 }
 
-export interface ChildRecord {
-  childId?: string;
-  childName: string;
-  childSpecies: SpeciesId;
-  partnerName: string;
-  partnerSpecies: SpeciesId;
-  bornSeason: number;
+export type MemoryCategory =
+  | 'hatch'
+  | 'growth'
+  | 'evolution'
+  | 'first_win'
+  | 'rank_up'
+  | 'champion'
+  | 'cure'
+  | 'archive'
+  | 'legend'
+  | 'skill';
+
+export interface MemoryEntry {
+  id: string;
+  dateLabel: string;
+  season: number;
+  day: number;
+  title: string;
+  detail: string;
+  category?: MemoryCategory;
+  partnerName?: string;
 }
 
-export interface Monster {
+export interface TournamentHistoryEntry {
+  id: string;
+  season: number;
+  ladderIndex: number;
+  tournamentName: string;
+  rankLabel: string;
+  won: boolean;
+  opponentName: string;
+  isRivalMatch: boolean;
+  prize: number;
+  dateLabel: string;
+}
+
+export interface Partner {
   id: string;
   name: string;
-  species: SpeciesId;
-  isVariant: boolean;
+  eggColor: EggColor;
+  stage: GrowthStage;
+  formId: PartnerFormId;
+  youthPath: YouthPath | null;
+  matureStyle: MatureStyle | null;
+  evolutionGoal: PartnerFormId | null;
+  growthPoints: number;
   personality: PersonalityId;
-  traits: TraitId[];
-  stats: Record<StatKey, number>;
-  mood: number;
-  fatigue: number;
+  favoriteFeed: FeedId;
+  dislikedTraining: StatKey;
+  favoritePlay: PlayId;
+  bodyColor: BodyColorId;
+  pattern: PatternId;
+  isRarePattern: boolean;
+  stats: PartnerStats;
+  /** 0 (ぺこぺこ) .. 100 (まんぷく) */
   hunger: number;
-  age: number;
-  careerLength: number;
-  generation: number;
-  parents: PedigreeParentInfo | null;
-  bestRank: number | null;
-  children: ChildRecord[];
+  /** 0 (しょんぼり) .. 100 (ごきげん) */
+  mood: number;
+  /** 0 (どろんこ) .. 100 (ぴかぴか) */
+  cleanliness: number;
+  /** 0 (げんき) .. 100 (くたくた) */
+  fatigue: number;
+  /** Cumulative bond (never decreases; grows endlessly for Bond Level) */
+  bond: number;
+  isSick: boolean;
+  lowCleanSeconds: number;
+  careScore: number;
+  careRank: CareRank;
+  petCountToday: number;
+  lastPetDay: number;
+  hatchedAt: string;
+
+  // Phase D: Archive / Hall of Fame, Customization & Mastery
+  isHallOfFame?: boolean;
+  archivedAt?: string | null;
+  title?: string | null;
+  equippedAccessory?: AccessoryId | null;
+  learnedSkills?: LearnedSkill[];
+  skillMastery?: Record<string, number>;
+
+  // Ranch spatial & animation state
   x: number;
   y: number;
   targetX: number;
   targetY: number;
   facing: 'left' | 'right';
-  animFrame: 0 | 1;
-  animTimer: number;
-  aiTimer: number;
-  activity: MonsterActivityType;
+  activity: PartnerActivity;
+  activeFeedId: FeedId | null;
+  activeTrainStat: StatKey | null;
+  activePlayId: PlayId | null;
   actionProgress: number;
   actionDuration: number;
-  trainingStat?: StatKey;
-  eatingFeedId?: FeedId;
+  trainingIntervention: TrainingInterventionState | null;
+  animFrame: 0 | 1;
+  animTimer: number;
+  idleTimer: number;
   bubble: BubbleIconType;
   bubbleText?: string;
   bubbleTimer: number;
+
+  // Records
+  memories: MemoryEntry[];
+  tournamentHistory: TournamentHistoryEntry[];
 }
 
-export interface RetiredMonster {
+export type EquipmentLevels = Record<StatKey, number>;
+
+export type LadderRankId = 'rookie' | 'bronze' | 'silver' | 'gold' | 'champion';
+
+export interface LadderTournamentDef {
+  index: number; // 0..19 (or >= 100 for legend / walk)
+  rankId: LadderRankId;
+  rankLabel: string;
+  stepInRank: number; // 1..4
+  name: string;
+  prize: number;
+  isRivalMatch: boolean;
+  isGrandChampion: boolean;
+  topicStatHint: string;
+  effectiveSkillAffinity: SkillAffinity;
+  opponentName: string;
+  opponentTitle: string;
+  opponentPersonality: PersonalityId;
+  opponentAffinity: SkillAffinity;
+  opponentForm: PartnerFormId;
+  opponentColor: BodyColorId;
+  opponentPattern: PatternId;
+  opponentSkillName: string;
+  baseStats: PartnerStats;
+}
+
+export type BattleCommand = 'attack' | 'skill' | 'cheer';
+
+export type BattleMode = 'ladder' | 'legend' | 'walk';
+
+export type BattleRestriction = 'none' | 'no_skill' | 'no_cheer' | 'high_stakes';
+
+export interface BattleCheerMember {
   id: string;
   name: string;
-  species: SpeciesId;
-  isVariant: boolean;
+  formId: PartnerFormId;
+  bodyColor: BodyColorId;
+  pattern: PatternId;
+  accessoryId: AccessoryId | null;
+  line: string;
+}
+
+export interface BattleSkillOption {
+  id: string;
+  name: string;
+  affinity: SkillAffinity;
+  power: number;
+  uses: number;
+  maxUses: number;
+}
+
+export interface BattleFighter {
+  name: string;
+  title: string;
+  formId: PartnerFormId;
+  bodyColor: BodyColorId;
+  pattern: PatternId;
+  accessoryId?: AccessoryId | null;
   personality: PersonalityId;
-  traits: TraitId[];
-  stats: Record<StatKey, number>;
-  careerLength: number;
-  generation: number;
-  parents: PedigreeParentInfo | null;
-  bestRank: number | null;
-  children: ChildRecord[];
-  retiredAtSeason: number;
+  affinity: SkillAffinity;
+  stats: PartnerStats;
+  hp: number;
+  maxHp: number;
+  skillName: string;
+  skillAffinity: SkillAffinity;
+  skillUses: number;
+  maxSkillUses: number;
+  selectedSkillId?: string;
+  skills?: BattleSkillOption[];
+  braceActive: boolean;
+  enduredOnce: boolean;
 }
 
-export interface MetaProgress {
-  dex: DexRecord;
-  unlockedAchievements: AchievementId[];
-  titles: string[];
-  hasClearedOnce: boolean;
-  playthroughCount: number;
-}
+export interface BattleState {
+  mode?: BattleMode;
+  restriction?: BattleRestriction;
+  restrictionLabel?: string;
+  legendStreakBefore?: number;
+  walkAreaDepth?: number;
+  wildSkillCandidate?: LearnedSkill | null;
+  learnedSkillResult?: LearnedSkill | null;
+  homeCheers?: BattleCheerMember[];
+  homeCheerBondBonus?: number;
+  usedSkillsInBattle?: Record<string, number>;
 
-export interface SaveGamePayload {
-  version: 1;
-  savedAt: number;
   season: number;
-  seasonTimeLeft: number;
-  speed: SpeedMultiplier;
-  gold: number;
-  bredThisSeason: boolean;
-  selectedMonsterId: string;
-  monsters: Monster[];
-  retiredMonsters: RetiredMonster[];
-  currentTheme: ThemeTopicId;
-  nextTheme: ThemeTopicId;
-  activeTrend: TrendId;
-  trendStartSeason: number;
-  activeUpheaval: ActiveUpheaval | null;
-  nextUpheavalSeason: number;
-  fame: number;
-  visitorBredThisSeason: boolean;
-  seasonVisitor: VisitorMonster | null;
-  dex: DexRecord;
-  unlockedAchievements: AchievementId[];
-  titles: string[];
-  hasClearedOnce: boolean;
-  playthroughCount: number;
-  totalTournamentWins: number;
-  totalRetirements: number;
+  tournament: LadderTournamentDef;
+  turn: number;
+  player: BattleFighter;
+  enemy: BattleFighter;
+  battleBond: number;
+  maxBattleBond: number;
+  logs: string[];
+  phase: 'intro' | 'command' | 'resolving' | 'victory' | 'defeat';
+  lastPlayerAction: BattleCommand | null;
+  lastEnemyAction: BattleCommand | null;
+  playerHitFlash: boolean;
+  enemyHitFlash: boolean;
+  prize: number;
+  bondBonus: number;
+  growthBonus: number;
+  encouragementLine: string;
+  rivalPostLine: string | null;
 }
 
-export interface SeasonSettlementSummary {
+export type RivalRelationship = 'stranger' | 'rival' | 'respected' | 'best_rival';
+
+export interface RivalLetter {
+  id: string;
+  title: string;
+  body: string;
   season: number;
-  regularPrize: number;
-  themePrize: number;
-  fameGained: number;
-  subsidy: number;
-  monsterCount: number;
-  upkeepCost: number;
-  goldBefore: number;
-  goldAfter: number;
-  fundsShortage: boolean;
-  hasRetirees: boolean;
-  triggersGrandPrixClear: boolean;
+  unread: boolean;
+}
+
+export interface RivalState {
+  name: string;
+  partnerName: string;
+  encounters: number;
+  playerWins: number;
+  rivalWins: number;
+  relationship: RivalRelationship;
+  latestLetter: RivalLetter | null;
+}
+
+export interface PendingGrowthEvent {
+  fromStage: GrowthStage;
+  toStage: GrowthStage;
+  fromForm: PartnerFormId;
+  toForm: PartnerFormId;
+  oldCap: number;
+  newCap: number;
+  learnedSkillName?: string;
+  isEvolution: boolean;
+  memory: MemoryEntry;
+}
+
+export type AchievementCategory = 'raising' | 'bond' | 'battle' | 'life';
+
+export interface AchievementDef {
+  id: string;
+  category: AchievementCategory;
+  name: string;
+  description: string;
+  isUnique: boolean;
+}
+
+export interface GlobalStatsCounters {
+  totalPets: number;
+  totalFavFeeds: number;
+  totalWalkSteps: number;
+  totalWalkWins: number;
+  currentWinStreak: number;
+  bestWinStreak: number;
+  totalCures: number;
+  totalSkillsUsed: number;
+  wonSpecialistMatch: boolean;
+}
+
+export interface WalkLogEntry {
+  id: string;
+  depth: number;
+  kind: 'coins' | 'feed' | 'item' | 'battle' | 'scenery';
+  text: string;
+}
+
+export interface WalkSessionState {
+  depth: number;
+  areaName: string;
+  logs: WalkLogEntry[];
+  totalCoinsFound: number;
+  totalWins: number;
+  itemsFound: string[];
 }
 
 export interface FloatingText {
@@ -320,91 +442,62 @@ export interface RanchParticle {
   size: number;
   life: number;
   maxLife: number;
-  kind: 'crumb' | 'sweat' | 'sparkle' | 'zzz';
+  kind?: 'square' | 'zzz' | 'heart' | 'bubble';
 }
 
-export interface TournamentContestant {
-  id: string;
-  name: string;
-  species: SpeciesId;
-  isVariant: boolean;
-  isPlayer: boolean;
-  personality: PersonalityId;
-  stats: Record<StatKey, number>;
-  baseTotal: number;
-  finalScore: number;
-  rank: number;
-}
+export type ScreenMode = 'TITLE' | 'HATCH' | 'RANCH';
 
 export type ActiveOverlay =
   | 'none'
   | 'feed'
   | 'train'
+  | 'play'
+  | 'care'
+  | 'evolution'
+  | 'ladder'
   | 'detail'
-  | 'info'
-  | 'breeding'
-  | 'egg_shop'
-  | 'dex'
+  | 'settings'
+  | 'home'
+  | 'album'
   | 'achievements'
-  | 'family_tree'
-  | 'retired'
-  | 'settings';
+  | 'shop'
+  | 'walk';
 
-export type ActivePlayPhase = Exclude<GamePhase, 'START' | 'PARTNER_SELECT'>;
+export type GameSpeed = 1 | 2 | 3;
 
-export interface ScheduledLeagueRun {
-  league: LeagueType;
-  tier: LeagueTier;
-  isGrandPrix: boolean;
-  monster: Monster;
-  rankings: TournamentContestant[];
-  prizeGold: number;
-  fameGained: number;
-  trendBoosted: boolean;
-  festivalBoosted: boolean;
-  wasUnderdog: boolean;
-  isSpecialist: boolean;
-}
-
-export interface PersistedTournamentState {
-  season: number;
-  stage: 'SELECT' | 'COMPETING' | 'RESULTS';
-  regularId: string;
-  themeId: string;
-  regularTier: LeagueTier;
-  themeTier: LeagueTier;
-  runs: ScheduledLeagueRun[];
-  runIndex: number;
-  revealedCount: number;
-  committedRunIndices: number[];
-}
-
-export interface PendingNextSeasonPlan {
-  nextSeasonNum: number;
-  rescueMonster: Monster | null;
-  promotedTheme: ThemeTopicId;
-  rolledNextTheme: ThemeTopicId;
-  nextTrend: TrendId;
-  nextTrendStart: number;
-  trendChanged: boolean;
-  nextUpheaval: ActiveUpheaval | null;
-  scheduledUpheavalSeason: number;
-  nextVisitor: VisitorMonster | null;
-}
-
-export interface ActiveSessionSnapshot {
+export interface SaveGamePayload {
   version: 1;
-  active: boolean;
-  phase: ActivePlayPhase;
-  lastActiveAt: number;
-  overlay: ActiveOverlay;
-  livePayload: SaveGamePayload;
-  tournamentState?: PersistedTournamentState | null;
-  settlementSummary?: SeasonSettlementSummary | null;
-  pendingRetirees?: RetiredMonster[];
-  pendingContinuing?: Monster[];
-  retireeIndex?: number;
-  committedTournamentLeagues?: string[];
-  pendingNextSeasonPlan?: PendingNextSeasonPlan | null;
-}
+  app: 'kizuna';
+  savedAt: number;
+  season: number;
+  day: number;
+  dayProgress: number;
+  seasonTimeLeft: number;
+  coins: number;
+  speed: GameSpeed;
+  muted: boolean;
+  partner: Partner;
+  equipment: EquipmentLevels;
+  ladderProgress: number; // 0..20 (unlocked tournament index; 20 = all cleared)
+  isGrandChampion: boolean;
+  championClearedAt: string | null;
+  championTitle: string | null;
+  rival: RivalState;
+  activeBattle: BattleState | null;
+  pendingGrowthEvent: PendingGrowthEvent | null;
+  pendingChampionClear: boolean;
+  activeOverlay?: ActiveOverlay;
 
+  // Phase D persistent state
+  homePartners?: Partner[];
+  discoveredForms?: PartnerFormId[];
+  unlockedAchievements?: string[];
+  featuredAchievements?: string[];
+  statsCounters?: GlobalStatsCounters;
+  ownedDecorations?: DecorationId[];
+  placedDecorations?: DecorationId[];
+  ownedAccessories?: AccessoryId[];
+  legendCurrentStreak?: number;
+  legendBestStreak?: number;
+  walkBestDepth?: number;
+}

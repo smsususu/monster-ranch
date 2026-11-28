@@ -1,77 +1,81 @@
 import { useEffect, useRef } from 'react';
 import {
+  drawAccessoryOverlay,
   drawPixelSprite,
-  getMonsterPalette,
+  getEggPalette,
+  getEggSpriteGrid,
+  getPartnerPalette,
+  getPartnerSpriteGrid,
+  getSilhouettePalette,
   MONSTER_SPRITE_SIZE,
   PIXEL_ICONS,
-  SPECIES_SPRITES,
   type PixelIconKey,
 } from '../data/sprites';
-import type { SpeciesId, SpritePose } from '../types/game';
+import type {
+  AccessoryId,
+  BodyColorId,
+  EggColor,
+  PartnerFormId,
+  PatternId,
+  SpritePose,
+} from '../types/game';
 
-interface MonsterSpriteCanvasProps {
-  species: SpeciesId;
-  isVariant?: boolean;
+interface PartnerSpriteCanvasProps {
+  formId: PartnerFormId;
+  bodyColor: BodyColorId;
+  pattern: PatternId;
+  accessoryId?: AccessoryId | null;
   pose?: SpritePose;
-  animate?: boolean;
-  /** Integer pixel multiplier for 32x32 sprites (1 = 32px, 2 = 64px, 3 = 96px) */
+  isSick?: boolean;
+  silhouette?: boolean;
   pixelSize?: number;
   flipX?: boolean;
   className?: string;
 }
 
-export function MonsterSpriteCanvas({
-  species,
-  isVariant = false,
+export function PartnerSpriteCanvas({
+  formId,
+  bodyColor,
+  pattern,
+  accessoryId = null,
   pose = 'walk1',
-  animate = false,
+  isSick = false,
+  silhouette = false,
   pixelSize = 2,
   flipX = false,
   className = '',
-}: MonsterSpriteCanvasProps) {
+}: PartnerSpriteCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const dotSize = Math.max(1, Math.round(pixelSize));
-  const size = MONSTER_SPRITE_SIZE * dotSize;
+  const size = MONSTER_SPRITE_SIZE * pixelSize;
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
     ctx.imageSmoothingEnabled = false;
-
-    const spriteSet = SPECIES_SPRITES[species] ?? SPECIES_SPRITES.mocorin;
-    const palette = getMonsterPalette(species, isVariant);
-
-    const drawFrame = (framePose: SpritePose) => {
-      ctx.clearRect(0, 0, size, size);
-      drawPixelSprite(
-        ctx,
-        spriteSet.poses[framePose],
-        palette,
-        0,
-        0,
-        dotSize,
-        flipX
-      );
-    };
-
-    if (!animate) {
-      drawFrame(pose);
-      return;
+    ctx.clearRect(0, 0, size, size);
+    const grid = getPartnerSpriteGrid(formId, pose, silhouette ? 'plain' : pattern);
+    const palette = silhouette
+      ? getSilhouettePalette()
+      : getPartnerPalette(bodyColor, pattern, isSick, formId);
+    drawPixelSprite(ctx, grid, palette, 0, 0, pixelSize, flipX);
+    if (!silhouette && accessoryId) {
+      drawAccessoryOverlay(ctx, accessoryId, 0, 0, pixelSize, flipX);
     }
-
-    let toggle = false;
-    const basePrefix = pose.slice(0, -1) as 'walk' | 'eat' | 'train' | 'sleep';
-    drawFrame(`${basePrefix}1` as SpritePose);
-
-    const timer = window.setInterval(() => {
-      toggle = !toggle;
-      drawFrame(`${basePrefix}${toggle ? '2' : '1'}` as SpritePose);
-    }, 360);
-
-    return () => window.clearInterval(timer);
-  }, [species, isVariant, pose, animate, dotSize, flipX, size]);
+  }, [
+    formId,
+    bodyColor,
+    pattern,
+    accessoryId,
+    pose,
+    isSick,
+    silhouette,
+    pixelSize,
+    flipX,
+    size,
+  ]);
 
   return (
     <canvas
@@ -79,7 +83,46 @@ export function MonsterSpriteCanvas({
       width={size}
       height={size}
       className={`pixel-canvas block shrink-0 ${className}`}
-      style={{ width: size, height: size }}
+      aria-hidden="true"
+    />
+  );
+}
+
+interface EggSpriteCanvasProps {
+  eggColor: EggColor;
+  phase?: 'idle' | 'wobble' | 'crack';
+  pixelSize?: number;
+  className?: string;
+}
+
+export function EggSpriteCanvas({
+  eggColor,
+  phase = 'idle',
+  pixelSize = 2,
+  className = '',
+}: EggSpriteCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const size = MONSTER_SPRITE_SIZE * pixelSize;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, size, size);
+    const grid = getEggSpriteGrid(phase);
+    const palette = getEggPalette(eggColor);
+    drawPixelSprite(ctx, grid, palette, 0, 0, pixelSize, false);
+  }, [eggColor, phase, pixelSize, size]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={size}
+      height={size}
+      className={`pixel-canvas block shrink-0 ${className}`}
       aria-hidden="true"
     />
   );
@@ -104,10 +147,12 @@ export function PixelIconCanvas({
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, size, size);
-    const data = PIXEL_ICONS[icon];
-    drawPixelSprite(ctx, data.grid, data.palette, 0, 0, pixelSize, false);
+    const iconData = PIXEL_ICONS[icon];
+    if (!iconData) return;
+    drawPixelSprite(ctx, iconData.grid, iconData.palette, 0, 0, pixelSize, false);
   }, [icon, pixelSize, size]);
 
   return (
@@ -115,8 +160,7 @@ export function PixelIconCanvas({
       ref={canvasRef}
       width={size}
       height={size}
-      className={`pixel-canvas block shrink-0 ${className}`}
-      style={{ width: size, height: size }}
+      className={`pixel-canvas inline-block shrink-0 ${className}`}
       aria-hidden="true"
     />
   );

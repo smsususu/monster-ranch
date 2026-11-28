@@ -1,1017 +1,428 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  computeLeagueBaseScore,
-  ELEMENT_LABELS,
-  generateNpcContestants,
-  getFameGainForRank,
-  getSeasonOfYear,
-  getThemeDisplayLabel,
-  getTournamentComment,
-  getTournamentPrize,
-  getUpheavalLabel,
-  isMonsterBannedByUpheaval,
-  isRetiringThisSeason,
-  isSpecialistStats,
-  runTournamentSimulation,
-  SPECIES_META,
-  speciesHasAttribute,
-  THEME_TOPIC_META,
-  TREND_META,
-} from '../data/gameData';
-import type {
-  ActiveUpheaval,
-  LeagueTier,
-  LeagueType,
-  Monster,
-  PersistedTournamentState,
-  ScheduledLeagueRun,
-  ThemeTopicId,
-  TrendId,
-} from '../types/game';
+import { AFFINITY_LABELS, PERSONALITY_META } from '../data/gameData';
+import type { BattleCommand, BattleState } from '../types/game';
+import { CHEER_BOND_COST, getSkillCompatibility } from '../utils/battle';
 import { retroSfx } from '../utils/sound';
-import { MonsterSpriteCanvas, PixelIconCanvas } from './PixelSpriteCanvas';
-
-export interface LeagueOutcomeEntry {
-  league: LeagueType;
-  tier: LeagueTier;
-  isGrandPrix: boolean;
-  monsterId: string;
-  rank: number;
-  prizeGold: number;
-  fameGained: number;
-  wasUnderdog: boolean;
-  isSpecialist: boolean;
-}
-
-export interface DualTournamentCompletion {
-  entries: LeagueOutcomeEntry[];
-}
+import { PartnerSpriteCanvas, PixelIconCanvas } from './PixelSpriteCanvas';
 
 interface TournamentModalProps {
-  season: number;
-  monsters: Monster[];
-  currentTheme: ThemeTopicId;
-  activeTrend: TrendId;
-  activeUpheaval: ActiveUpheaval | null;
-  upperLeagueUnlocked: boolean;
-  isGrandPrix: boolean;
-  initialState?: PersistedTournamentState | null;
-  onStateChange?: (state: PersistedTournamentState) => void;
-  onLeagueResultConfirmed?: (entry: LeagueOutcomeEntry) => void;
-  onComplete: (result: DualTournamentCompletion) => void;
+  battle: BattleState;
+  partnerBond: number;
+  onStartBattle: () => void;
+  onSelectCommand: (command: BattleCommand) => void;
+  onSelectSkill: (skillId: string) => void;
+  onFinishBattle: () => void;
 }
 
-type ModalStage = 'SELECT' | 'COMPETING' | 'RESULTS';
-
 export function TournamentModal({
-  season,
-  monsters,
-  currentTheme,
-  activeTrend,
-  activeUpheaval,
-  upperLeagueUnlocked,
-  isGrandPrix,
-  initialState,
-  onStateChange,
-  onLeagueResultConfirmed,
-  onComplete,
+  battle,
+  partnerBond,
+  onStartBattle,
+  onSelectCommand,
+  onSelectSkill,
+  onFinishBattle,
 }: TournamentModalProps) {
-  const seasonMeta = getSeasonOfYear(season);
-  const themeMeta = THEME_TOPIC_META[currentTheme];
-  const themeDisplayLabel = getThemeDisplayLabel(currentTheme, season);
-  const trendMeta = TREND_META[activeTrend];
-  const isRegularTrendBoosted = Boolean(trendMeta.regularPrizeBonus);
-  const isThemeTrendBoosted =
-    trendMeta.boostedTheme === currentTheme || Boolean(trendMeta.themePrizeBonus);
-  const isPrizeFestival = activeUpheaval?.kind === 'prize_festival';
-  const isHeatwave = activeUpheaval?.kind === 'heatwave_fatigue';
-  const retiringList = monsters.filter(isRetiringThisSeason);
+  const { player, enemy, tournament } = battle;
+  const mode = battle.mode ?? 'ladder';
+  const restriction = battle.restriction ?? 'none';
 
-  const isEligibleForRegular = (m: Monster) =>
-    !isMonsterBannedByUpheaval(m, activeUpheaval);
-
-  const isEligibleForTheme = (m: Monster) => {
-    if (isMonsterBannedByUpheaval(m, activeUpheaval)) return false;
-    if (currentTheme === 'attribute') {
-      return speciesHasAttribute(m.species, seasonMeta.favoredAttr);
-    }
-    return true;
-  };
-
-  const initialSelections = useMemo(() => {
-    const themeEligible = monsters
-      .filter(isEligibleForTheme)
-      .sort(
-        (a, b) =>
-          computeLeagueBaseScore(
-            b.stats,
-            b.species,
-            'theme',
-            currentTheme,
-            season
-          ) -
-          computeLeagueBaseScore(
-            a.stats,
-            a.species,
-            'theme',
-            currentTheme,
-            season
-          )
-      );
-    const defaultThemeId = themeEligible[0]?.id ?? '';
-
-    const regularEligible = monsters
-      .filter((m) => isEligibleForRegular(m) && m.id !== defaultThemeId)
-      .sort(
-        (a, b) =>
-          computeLeagueBaseScore(
-            b.stats,
-            b.species,
-            'regular',
-            currentTheme,
-            season
-          ) -
-          computeLeagueBaseScore(
-            a.stats,
-            a.species,
-            'regular',
-            currentTheme,
-            season
-          )
-      );
-    const defaultRegularId = regularEligible[0]?.id ?? '';
-    return { defaultRegularId, defaultThemeId };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const validInitial =
-    initialState && initialState.season === season ? initialState : null;
-
-  const [stage, setStage] = useState<ModalStage>(
-    validInitial &&
-      (validInitial.stage === 'SELECT' || validInitial.runs.length > 0)
-      ? validInitial.stage
-      : 'SELECT'
-  );
-  const [regularId, setRegularId] = useState<string>(
-    validInitial ? validInitial.regularId : initialSelections.defaultRegularId
-  );
-  const [themeId, setThemeId] = useState<string>(
-    validInitial ? validInitial.themeId : initialSelections.defaultThemeId
-  );
-  const [regularTier, setRegularTier] = useState<LeagueTier>(
-    validInitial ? validInitial.regularTier : 'standard'
-  );
-  const [themeTier, setThemeTier] = useState<LeagueTier>(
-    validInitial ? validInitial.themeTier : 'standard'
-  );
-  const [runs, setRuns] = useState<ScheduledLeagueRun[]>(
-    validInitial ? validInitial.runs : []
-  );
-  const [runIndex, setRunIndex] = useState<number>(
-    validInitial && validInitial.runs.length > 0
-      ? Math.min(validInitial.runIndex, validInitial.runs.length - 1)
-      : 0
-  );
-  const [revealedCount, setRevealedCount] = useState<number>(
-    validInitial ? validInitial.revealedCount : 0
-  );
-  const committedRunIndicesRef = useRef<Set<number>>(
-    new Set(validInitial ? validInitial.committedRunIndices : [])
+  const compat = getSkillCompatibility(
+    player.skillAffinity,
+    enemy.affinity,
+    enemy.personality
   );
 
-  const currentRun = runs[runIndex] ?? null;
+  const playerHpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
+  const enemyHpPct = Math.max(0, Math.min(100, (enemy.hp / enemy.maxHp) * 100));
+  const skillBlocked = restriction === 'no_skill';
+  const cheerBlocked = restriction === 'no_cheer';
+  const canSkill = !skillBlocked && player.skillUses > 0;
+  const canCheer = !cheerBlocked && battle.battleBond >= CHEER_BOND_COST;
 
-  useEffect(() => {
-    onStateChange?.({
-      season,
-      stage,
-      regularId,
-      themeId,
-      regularTier,
-      themeTier,
-      runs,
-      runIndex,
-      revealedCount,
-      committedRunIndices: Array.from(committedRunIndicesRef.current),
-    });
-  }, [
-    onStateChange,
-    season,
-    stage,
-    regularId,
-    themeId,
-    regularTier,
-    themeTier,
-    runs,
-    runIndex,
-    revealedCount,
-  ]);
-
-  const toOutcomeEntry = (r: ScheduledLeagueRun): LeagueOutcomeEntry => ({
-    league: r.league,
-    tier: r.tier,
-    isGrandPrix: r.isGrandPrix,
-    monsterId: r.monster.id,
-    rank: r.rankings.find((c) => c.isPlayer)?.rank ?? 5,
-    prizeGold: r.prizeGold,
-    fameGained: r.fameGained,
-    wasUnderdog: r.wasUnderdog,
-    isSpecialist: r.isSpecialist,
-  });
-
-  const commitRunIfNeeded = (idx: number, runList: ScheduledLeagueRun[]) => {
-    const run = runList[idx];
-    if (!run || committedRunIndicesRef.current.has(idx)) return;
-    committedRunIndicesRef.current.add(idx);
-    onLeagueResultConfirmed?.(toOutcomeEntry(run));
-    onStateChange?.({
-      season,
-      stage,
-      regularId,
-      themeId,
-      regularTier,
-      themeTier,
-      runs: runList,
-      runIndex: idx,
-      revealedCount,
-      committedRunIndices: Array.from(committedRunIndicesRef.current),
-    });
-  };
-
-  useEffect(() => {
-    if (stage !== 'COMPETING') return;
-    const timer = window.setTimeout(() => {
-      setStage('RESULTS');
-      setRevealedCount(1);
-      retroSfx.reveal(1);
-    }, 1150);
-    return () => window.clearTimeout(timer);
-  }, [stage, runIndex]);
-
-  useEffect(() => {
-    if (stage !== 'RESULTS' || !currentRun) return;
-    if (revealedCount >= currentRun.rankings.length) {
-      commitRunIfNeeded(runIndex, runs);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      const next = revealedCount + 1;
-      setRevealedCount(next);
-      retroSfx.reveal(next);
-    }, 650);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, revealedCount, currentRun, runIndex, runs]);
-
-  const handleChooseRegular = (id: string) => {
-    retroSfx.select();
-    setRegularId(id);
-    if (id && id === themeId) {
-      setThemeId('');
-    }
-  };
-
-  const handleChooseTheme = (id: string) => {
-    retroSfx.select();
-    setThemeId(id);
-    if (id && id === regularId) {
-      setRegularId('');
-    }
-  };
-
-  const handleStartTournaments = () => {
-    retroSfx.select();
-    const scheduled: ScheduledLeagueRun[] = [];
-
-    const usedRegularNpcNames: string[] = [];
-
-    const regMonster = monsters.find((m) => m.id === regularId);
-    if (regMonster && isEligibleForRegular(regMonster)) {
-      const effTier: LeagueTier = isGrandPrix
-        ? 'upper'
-        : upperLeagueUnlocked
-          ? regularTier
-          : 'standard';
-      const npcs = generateNpcContestants(season, {
-        league: 'regular',
-        tier: effTier,
-        isGrandPrix,
-        theme: currentTheme,
-        activeTrend,
-        activeUpheaval,
-      });
-      usedRegularNpcNames.push(...npcs.map((n) => n.name));
-      const { rankings, wasUnderdog } = runTournamentSimulation(
-        regMonster,
-        npcs,
-        {
-          season,
-          league: 'regular',
-          theme: currentTheme,
-        }
-      );
-      const playerRank = rankings.find((r) => r.isPlayer)?.rank ?? 5;
-      const prize = getTournamentPrize(
-        'regular',
-        playerRank,
-        currentTheme,
-        activeTrend,
-        effTier,
-        isGrandPrix,
-        activeUpheaval
-      );
-      const fameGained = getFameGainForRank(
-        playerRank,
-        effTier,
-        isGrandPrix,
-        activeUpheaval
-      );
-      scheduled.push({
-        league: 'regular',
-        tier: effTier,
-        isGrandPrix,
-        monster: regMonster,
-        rankings,
-        prizeGold: prize.amount,
-        fameGained,
-        trendBoosted: prize.trendBoosted,
-        festivalBoosted: prize.festivalBoosted,
-        wasUnderdog,
-        isSpecialist: isSpecialistStats(regMonster.stats),
-      });
-    }
-
-    const thmMonster = monsters.find((m) => m.id === themeId);
-    if (
-      thmMonster &&
-      thmMonster.id !== regularId &&
-      isEligibleForTheme(thmMonster)
-    ) {
-      const effTier: LeagueTier = upperLeagueUnlocked ? themeTier : 'standard';
-      const npcs = generateNpcContestants(season, {
-        league: 'theme',
-        tier: effTier,
-        isGrandPrix: false,
-        theme: currentTheme,
-        activeTrend,
-        activeUpheaval,
-        excludeNames: usedRegularNpcNames,
-      });
-      const { rankings, wasUnderdog } = runTournamentSimulation(
-        thmMonster,
-        npcs,
-        {
-          season,
-          league: 'theme',
-          theme: currentTheme,
-        }
-      );
-      const playerRank = rankings.find((r) => r.isPlayer)?.rank ?? 5;
-      const prize = getTournamentPrize(
-        'theme',
-        playerRank,
-        currentTheme,
-        activeTrend,
-        effTier,
-        false,
-        activeUpheaval
-      );
-      const fameGained = getFameGainForRank(
-        playerRank,
-        effTier,
-        false,
-        activeUpheaval
-      );
-      scheduled.push({
-        league: 'theme',
-        tier: effTier,
-        isGrandPrix: false,
-        monster: thmMonster,
-        rankings,
-        prizeGold: prize.amount,
-        fameGained,
-        trendBoosted: prize.trendBoosted,
-        festivalBoosted: prize.festivalBoosted,
-        wasUnderdog,
-        isSpecialist: isSpecialistStats(thmMonster.stats),
-      });
-    }
-
-    if (scheduled.length === 0) {
-      onComplete({ entries: [] });
-      return;
-    }
-
-    committedRunIndicesRef.current = new Set();
-    setRuns(scheduled);
-    setRunIndex(0);
-    setRevealedCount(0);
-    setStage('COMPETING');
-  };
-
-  const handleNextAfterResult = () => {
-    retroSfx.select();
-    commitRunIfNeeded(runIndex, runs);
-    if (runIndex < runs.length - 1) {
-      setRunIndex((i) => i + 1);
-      setRevealedCount(0);
-      setStage('COMPETING');
-    } else {
-      const entries: LeagueOutcomeEntry[] = runs.map(toOutcomeEntry);
-      onComplete({ entries });
-    }
-  };
-
-  const effRegTier: LeagueTier = isGrandPrix
-    ? 'upper'
-    : upperLeagueUnlocked
-      ? regularTier
-      : 'standard';
-  const effThemeTier: LeagueTier = upperLeagueUnlocked ? themeTier : 'standard';
-
-  const regularFirstPrize = getTournamentPrize(
-    'regular',
-    1,
-    currentTheme,
-    activeTrend,
-    effRegTier,
-    isGrandPrix,
-    activeUpheaval
-  ).amount;
-  const themeFirstPrize = getTournamentPrize(
-    'theme',
-    1,
-    currentTheme,
-    activeTrend,
-    effThemeTier,
-    false,
-    activeUpheaval
-  );
-
-  const allRevealed =
-    stage === 'RESULTS' &&
-    currentRun !== null &&
-    revealedCount >= currentRun.rankings.length;
-  const playerResult = currentRun?.rankings.find((r) => r.isPlayer) ?? null;
-
-  const hasAnyRegularEligible = monsters.some(isEligibleForRegular);
-  const hasAnyThemeEligible = monsters.some(isEligibleForTheme);
-
-  const getRunStageLabel = (run: ScheduledLeagueRun): string => {
-    if (run.isGrandPrix) return '特別大会「牧場グランプリ」';
-    const tierPrefix = run.tier === 'upper' ? '【上位】' : '';
-    return run.league === 'regular'
-      ? `${tierPrefix}通常大会`
-      : `${tierPrefix}テーマ大会：${themeDisplayLabel}`;
-  };
+  const isEnded = battle.phase === 'victory' || battle.phase === 'defeat';
+  const homeCheers = battle.homeCheers ?? [];
+  const skills = player.skills ?? [];
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 overflow-hidden"
+      className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2 overflow-hidden"
       role="dialog"
       aria-modal="true"
-      aria-label={`第${season}シーズン 大会`}
+      aria-label="バトル画面"
     >
-      <div className="w-full max-w-[464px] max-h-[90dvh] rpg-window p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
-        {/* Sticky Header */}
-        <div className="shrink-0 flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-2">
+      <div className="w-full max-w-[464px] max-h-[94dvh] rpg-window p-2.5 sm:p-3 flex flex-col gap-1.5 overflow-hidden">
+        {/* Header */}
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-1.5">
           <div className="flex items-center gap-2 min-w-0">
-            <PixelIconCanvas icon="trophy" pixelSize={2} />
+            <PixelIconCanvas
+              icon={
+                mode === 'walk'
+                  ? 'walk'
+                  : mode === 'legend' || tournament.isGrandChampion
+                    ? 'crown'
+                    : 'trophy'
+              }
+              pixelSize={2}
+            />
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg text-[#ffd866] truncate">
-                {isGrandPrix
-                  ? `第${season}季 牧場グランプリ`
-                  : `第${season}季 牧場大会（${seasonMeta.label}）`}
+              <h2 className="text-sm sm:text-base text-[#ffd866] truncate">
+                {mode === 'walk'
+                  ? tournament.name
+                  : mode === 'legend'
+                    ? tournament.name
+                    : `${tournament.rankLabel} ${tournament.stepInRank}/4 · ${tournament.name}`}
               </h2>
-              <p className="text-xs text-[#efe8d8] truncate">
-                有利：{ELEMENT_LABELS[seasonMeta.favoredAttr]} · 流行：{trendMeta.label}
-              </p>
+              <div className="text-xs text-[#dcd2bc] truncate">
+                {battle.restrictionLabel || `お題：${tournament.topicStatHint}`}
+              </div>
             </div>
           </div>
-          {stage !== 'SELECT' && currentRun && (
-            <span className="text-xs font-bold text-[#ffd866] bg-[#1a1814] border border-[#7c715b] px-2 py-0.5 whitespace-nowrap shrink-0">
-              {currentRun.league === 'regular'
-                ? currentRun.isGrandPrix
-                  ? 'グランプリ'
-                  : '通常大会'
-                : 'テーマ大会'}
-            </span>
+          <span className="text-xs font-bold text-[#ffd866] shrink-0 tabular-nums">
+            T{battle.turn}
+          </span>
+        </div>
+
+        {/* Restriction Banner (10-win Legend milestone) */}
+        {restriction !== 'none' && battle.restrictionLabel && (
+          <div className="shrink-0 bg-[#3d231d] border border-[#ff8c75] px-2 py-1 text-xs font-bold text-[#ffd8cc] text-center">
+            {battle.restrictionLabel}
+          </div>
+        )}
+
+        {/* Battle Arena */}
+        <div className="shrink-0 bg-[#3a4f31] border-2 border-[#7b6f59] p-2 space-y-1.5">
+          {/* Enemy Row */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex-1 min-w-0 rpg-subbox p-1.5 sm:p-2 space-y-1">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-pixel text-sm text-[#fffbf0] truncate">
+                  {enemy.name}
+                </span>
+                <span className="text-xs font-bold text-[#ff9b85] whitespace-nowrap">
+                  {AFFINITY_LABELS[enemy.affinity]}
+                </span>
+              </div>
+              <div className="text-xs text-[#cfc5b0] truncate">
+                {enemy.title} · {PERSONALITY_META[enemy.personality].label}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div className="flex-1 h-2.5 bg-[#12100d] border border-[#5c5345]">
+                  <div
+                    className="h-full transition-all duration-300"
+                    style={{
+                      width: `${enemyHpPct}%`,
+                      backgroundColor:
+                        enemyHpPct <= 25 ? '#ff6b6b' : enemyHpPct <= 50 ? '#f5b841' : '#79d679',
+                    }}
+                  />
+                </div>
+                <span className="text-xs font-bold text-[#fffbf0] tabular-nums whitespace-nowrap">
+                  HP {enemy.hp}/{enemy.maxHp}
+                </span>
+              </div>
+            </div>
+
+            <div
+              className={`p-1 border-2 shrink-0 transition-transform ${
+                battle.enemyHitFlash
+                  ? 'bg-[#6b2d26] border-[#ff8566] translate-x-1'
+                  : 'bg-[#2c3d25] border-[#8c7f67]'
+              }`}
+            >
+              <PartnerSpriteCanvas
+                formId={enemy.formId}
+                bodyColor={enemy.bodyColor}
+                pattern={enemy.pattern}
+                pose={battle.phase === 'victory' ? 'sick1' : 'train1'}
+                flipX={true}
+                pixelSize={2}
+              />
+            </div>
+          </div>
+
+          {/* Home Partners Cheering Strip! */}
+          {homeCheers.length > 0 && (
+            <div className="bg-[#2a3b23] border border-[#8db874] px-2 py-1 flex items-center gap-2 overflow-hidden">
+              <div className="flex items-center gap-1 shrink-0">
+                {homeCheers.map((hc) => (
+                  <PartnerSpriteCanvas
+                    key={hc.id}
+                    formId={hc.formId}
+                    bodyColor={hc.bodyColor}
+                    pattern={hc.pattern}
+                    accessoryId={hc.accessoryId}
+                    pose="happy1"
+                    pixelSize={1}
+                  />
+                ))}
+              </div>
+              <div className="min-w-0 flex-1 bg-[#fcfaf2] text-[#1b1610] border border-[#1e1913] px-2 py-0.5 text-xs font-bold truncate">
+                {homeCheers[0].name}「{homeCheers[0].line}」
+                {homeCheers.length > 1 ? ` (+${homeCheers.length - 1}匹応援)` : ''}
+              </div>
+            </div>
+          )}
+
+          {/* Player Row */}
+          <div className="flex items-center justify-between gap-2">
+            <div
+              className={`p-1 border-2 shrink-0 transition-transform ${
+                battle.playerHitFlash
+                  ? 'bg-[#6b2d26] border-[#ff8566] -translate-x-1'
+                  : 'bg-[#2c3d25] border-[#ffd866]'
+              }`}
+            >
+              <PartnerSpriteCanvas
+                formId={player.formId}
+                bodyColor={player.bodyColor}
+                pattern={player.pattern}
+                accessoryId={player.accessoryId}
+                pose={
+                  battle.phase === 'victory'
+                    ? 'happy1'
+                    : battle.phase === 'defeat'
+                      ? 'sick1'
+                      : 'train1'
+                }
+                pixelSize={2}
+              />
+            </div>
+
+            <div className="flex-1 min-w-0 rpg-subbox p-1.5 sm:p-2 space-y-1">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-pixel text-sm text-[#ffd866] truncate">
+                  {player.name}
+                </span>
+                <span className="text-xs font-bold text-[#ffb8cb] tabular-nums whitespace-nowrap">
+                  きずなP {battle.battleBond}
+                </span>
+              </div>
+              <div className="text-xs text-[#c5e8a2] flex items-center gap-2 flex-wrap">
+                <span>{player.title}</span>
+                {player.braceActive && (
+                  <span className="text-[#ffd866] font-bold">★踏ん張りUP中</span>
+                )}
+                {player.enduredOnce && (
+                  <span className="text-[#ff96c5] font-bold">踏ん張り済</span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div className="flex-1 h-2.5 bg-[#12100d] border border-[#5c5345]">
+                  <div
+                    className="h-full transition-all duration-300"
+                    style={{
+                      width: `${playerHpPct}%`,
+                      backgroundColor:
+                        playerHpPct <= 25 ? '#ff6b6b' : playerHpPct <= 50 ? '#f5b841' : '#79d679',
+                    }}
+                  />
+                </div>
+                <span className="text-xs font-bold text-[#fffbf0] tabular-nums whitespace-nowrap">
+                  HP {player.hp}/{player.maxHp}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Battle Log Box */}
+        <div className="flex-1 min-h-0 overflow-y-auto rpg-subbox p-2 space-y-1 text-xs sm:text-sm">
+          {battle.logs.slice(-4).map((line, i) => (
+            <p
+              key={`${i}_${line.slice(0, 12)}`}
+              className={
+                i === battle.logs.slice(-4).length - 1
+                  ? 'text-[#fffbf0] font-bold'
+                  : 'text-[#cfc5b0]'
+              }
+            >
+              ▸ {line}
+            </p>
+          ))}
+
+          {isEnded && (
+            <div className="pt-1.5 mt-1 border-t border-[#5c5345] space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`font-pixel text-base ${
+                    battle.phase === 'victory' ? 'text-[#ffd866]' : 'text-[#e0d6bf]'
+                  }`}
+                >
+                  {battle.phase === 'victory'
+                    ? mode === 'walk'
+                      ? '★ 野良バトル勝利！'
+                      : mode === 'legend'
+                        ? `★ ${(battle.legendStreakBefore ?? 0) + 1}連勝達成！`
+                        : '★ 優勝おめでとう！'
+                    : '今回は惜敗…'}
+                </span>
+                <span className="text-xs sm:text-sm font-bold text-[#9be880] tabular-nums">
+                  {battle.prize > 0 ? `報酬 +${battle.prize}G` : 'ペナルティなし'}
+                </span>
+              </div>
+
+              {battle.learnedSkillResult && (
+                <div className="bg-[#362c14] border-2 border-[#ffd866] px-2.5 py-1.5 text-xs font-bold text-[#fff2b8]">
+                  ★ 見て覚えた！特技「{battle.learnedSkillResult.name}」（
+                  {AFFINITY_LABELS[battle.learnedSkillResult.affinity]}）を習得！
+                </div>
+              )}
+
+              <div className="bg-[#fcfaf2] text-[#1b1610] border-2 border-[#1e1913] px-2.5 py-1.5 text-xs font-bold">
+                {player.name}「{battle.encouragementLine}」
+              </div>
+
+              {battle.rivalPostLine && (
+                <div className="bg-[#1e2d3b] text-[#e8f4ff] border border-[#6ec4ff] px-2.5 py-1.5 text-xs">
+                  {battle.rivalPostLine}
+                </div>
+              )}
+
+              <div className="text-xs font-bold text-[#ffb8cb] tabular-nums">
+                報酬：きずな +{battle.bondBonus}
+                {(battle.homeCheerBondBonus ?? 0) > 0
+                  ? `（おうち応援+${battle.homeCheerBondBonus}含む）`
+                  : ''}{' '}
+                · 成長P +{battle.growthBonus}
+              </div>
+            </div>
           )}
         </div>
 
-        {/* STAGE 1: Dual League Entrant Selection */}
-        {stage === 'SELECT' && (
-          <>
-            <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-0.5">
-              {isGrandPrix && (
-                <div className="rpg-subbox p-2.5 border-[#ffd866] text-xs font-bold text-[#ffd866]">
-                  ★ 10周年記念「牧場グランプリ」開催！第1枠がグランプリ特別戦です。
-                </div>
-              )}
-
-              {retiringList.length > 0 && (
-                <div className="rpg-subbox p-2.5 border-[#e66c57] text-xs font-bold text-[#ff9482]">
-                  引退予告：{retiringList.map((m) => m.name).join('・')}は今期で引退します。
-                </div>
-              )}
-
-              {activeUpheaval?.kind === 'attr_ban' && (
-                <div className="rpg-subbox p-2.5 border-[#e66c57] text-xs font-bold text-[#ff9482]">
-                  【大変動】{getUpheavalLabel(activeUpheaval).detail}
-                </div>
-              )}
-
-              {isPrizeFestival && (
-                <div className="rpg-subbox p-2.5 border-[#76cf5b] text-xs font-bold text-[#9be880]">
-                  ★ 【大変動】大感謝祭：全大会賞金+40%増額中！
-                </div>
-              )}
-
-              {isHeatwave && (
-                <div className="rpg-subbox p-2.5 border-[#ffd866] text-xs font-bold text-[#ffd866]">
-                  ★ 【大変動】猛暑ボーナス：3位以内入賞で名声+3！
-                </div>
-              )}
-
-              <p className="text-xs text-[#efe8d8]">
-                各大会に1体ずつ出場できます（同じモンスターは両方に出られません）。
-              </p>
-
-              {/* Regular / Grand Prix Section */}
-              <div
-                className={`rpg-subbox p-2.5 space-y-2 ${
-                  isGrandPrix ? 'border-[#ffd866]' : ''
-                }`}
-              >
-                <div className="flex items-baseline justify-between gap-2 border-b border-[#524a3c] pb-1.5">
-                  <div className="min-w-0">
-                    <h3 className="text-sm sm:text-base text-[#fffbf0]">
-                      {isGrandPrix ? '1. 牧場グランプリ' : '1. 通常大会'}
-                    </h3>
-                    <p className="text-xs text-[#dcd3bc]">
-                      {isGrandPrix ? '10年の集大成・特別戦' : '5パラメータの総合力勝負'}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="text-sm font-bold text-[#ffd866] tabular-nums">
-                      優勝 {regularFirstPrize}G
-                    </div>
-                    {isRegularTrendBoosted && !isGrandPrix && (
-                      <div className="text-xs font-bold text-[#9be880]">流行+25%</div>
-                    )}
-                    {isPrizeFestival && (
-                      <div className="text-xs font-bold text-[#9be880]">感謝祭+40%</div>
-                    )}
-                  </div>
-                </div>
-
-                {upperLeagueUnlocked && !isGrandPrix && (
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        retroSfx.select();
-                        setRegularTier('standard');
-                      }}
-                      className={`min-h-[34px] px-2 py-1 text-xs ${
-                        regularTier === 'standard' ? 'rpg-btn-active' : 'rpg-btn'
-                      }`}
-                    >
-                      通常級
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        retroSfx.select();
-                        setRegularTier('upper');
-                      }}
-                      className={`min-h-[34px] px-2 py-1 text-xs ${
-                        regularTier === 'upper' ? 'rpg-btn-active' : 'rpg-btn'
-                      }`}
-                    >
-                      上位級（高賞金）
-                    </button>
-                  </div>
-                )}
-
-                {!hasAnyRegularEligible && (
-                  <p className="text-xs font-bold text-[#ff9482]">
-                    出場できるモンスターがいません
-                  </p>
-                )}
-
-                <div className="space-y-1.5">
-                  {monsters.map((m) => {
-                    const banned = !isEligibleForRegular(m);
-                    const takenByOther = themeId === m.id;
-                    const selected = regularId === m.id;
-                    const est = computeLeagueBaseScore(
-                      m.stats,
-                      m.species,
-                      'regular',
-                      currentTheme,
-                      season
-                    );
-                    const favored = speciesHasAttribute(
-                      m.species,
-                      seasonMeta.favoredAttr
-                    );
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        disabled={banned}
-                        onClick={() => handleChooseRegular(m.id)}
-                        className={`w-full min-h-[48px] px-2 py-1.5 flex items-center justify-between gap-2 text-left ${
-                          selected ? 'rpg-btn-active' : 'rpg-btn'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-9 h-9 bg-[#4f6341] border border-[#6e6450] flex items-center justify-center shrink-0">
-                            <MonsterSpriteCanvas
-                              species={m.species}
-                              isVariant={m.isVariant}
-                              pixelSize={1}
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-sm font-bold truncate">
-                              {m.name}
-                              {isRetiringThisSeason(m) && (
-                                <span
-                                  className={`ml-1 text-xs ${
-                                    selected ? 'text-[#7a1e12]' : 'text-[#ff9482]'
-                                  }`}
-                                >
-                                  (引退)
-                                </span>
-                              )}
-                            </div>
-                            <div
-                              className={`text-xs font-normal truncate ${
-                                selected ? 'text-[#241b0c]' : 'text-[#efe8d8]'
-                              }`}
-                            >
-                              {SPECIES_META[m.species].name}
-                              {favored ? ' · 有利' : ''}
-                              {banned
-                                ? ' · 出場不可'
-                                : takenByOther
-                                  ? ' · テーマ出場中'
-                                  : ''}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <div className="text-sm font-bold tabular-nums">
-                            評価 {est}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
+        {/* Bottom 3-Tap Command Deck */}
+        <div className="shrink-0 space-y-1.5">
+          {/* Learned Skill Selector Strip (only when partner knows 2+ skills and not blocked) */}
+          {battle.phase === 'command' && skills.length > 1 && !skillBlocked && (
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+              {skills.map((sk) => {
+                const c = getSkillCompatibility(
+                  sk.affinity,
+                  enemy.affinity,
+                  enemy.personality
+                );
+                const selected = sk.id === player.selectedSkillId;
+                return (
                   <button
+                    key={sk.id}
                     type="button"
-                    onClick={() => handleChooseRegular('')}
-                    className={`w-full min-h-[36px] px-2.5 py-1 text-xs text-center ${
-                      regularId === '' ? 'rpg-btn-active' : 'rpg-btn'
+                    onClick={() => {
+                      retroSfx.select();
+                      onSelectSkill(sk.id);
+                    }}
+                    className={`min-h-[28px] px-2 py-0.5 text-xs whitespace-nowrap shrink-0 flex items-center gap-1 ${
+                      selected ? 'rpg-btn-active' : 'rpg-btn'
                     }`}
                   >
-                    {isGrandPrix ? 'グランプリは出場しない' : '通常大会は出場しない'}
+                    <span>{sk.name}</span>
+                    <span style={{ color: c.color }}>{c.symbol}</span>
+                    <span className="tabular-nums text-[#cfc5b0]">({sk.uses})</span>
                   </button>
-                </div>
-              </div>
-
-              {/* Theme League Section */}
-              <div className="rpg-subbox p-2.5 space-y-2 border-[#b5975a]">
-                <div className="flex items-baseline justify-between gap-2 border-b border-[#524a3c] pb-1.5">
-                  <div className="min-w-0">
-                    <h3 className="text-sm sm:text-base text-[#ffd866]">
-                      2. テーマ：{themeDisplayLabel}
-                    </h3>
-                    <p className="text-xs text-[#efe8d8]">{themeMeta.description}</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="text-sm font-bold text-[#ffd866] tabular-nums">
-                      優勝 {themeFirstPrize.amount}G
-                    </div>
-                    {isThemeTrendBoosted && (
-                      <div className="text-xs font-bold text-[#9be880]">流行Bonus</div>
-                    )}
-                    {isPrizeFestival && (
-                      <div className="text-xs font-bold text-[#9be880]">感謝祭+40%</div>
-                    )}
-                  </div>
-                </div>
-
-                {upperLeagueUnlocked && (
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        retroSfx.select();
-                        setThemeTier('standard');
-                      }}
-                      className={`min-h-[34px] px-2 py-1 text-xs ${
-                        themeTier === 'standard' ? 'rpg-btn-active' : 'rpg-btn'
-                      }`}
-                    >
-                      通常級
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        retroSfx.select();
-                        setThemeTier('upper');
-                      }}
-                      className={`min-h-[34px] px-2 py-1 text-xs ${
-                        themeTier === 'upper' ? 'rpg-btn-active' : 'rpg-btn'
-                      }`}
-                    >
-                      上位級（高賞金）
-                    </button>
-                  </div>
-                )}
-
-                {!hasAnyThemeEligible && (
-                  <p className="text-xs font-bold text-[#ff9482]">
-                    {currentTheme === 'attribute'
-                      ? `${ELEMENT_LABELS[seasonMeta.favoredAttr]}属性がいないため出場不可`
-                      : '出場できるモンスターがいません'}
-                  </p>
-                )}
-
-                <div className="space-y-1.5">
-                  {monsters.map((m) => {
-                    const eligible = isEligibleForTheme(m);
-                    const takenByOther = regularId === m.id;
-                    const selected = themeId === m.id;
-                    const est = computeLeagueBaseScore(
-                      m.stats,
-                      m.species,
-                      'theme',
-                      currentTheme,
-                      season
-                    );
-                    const favored = speciesHasAttribute(
-                      m.species,
-                      seasonMeta.favoredAttr
-                    );
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        disabled={!eligible}
-                        onClick={() => handleChooseTheme(m.id)}
-                        className={`w-full min-h-[48px] px-2 py-1.5 flex items-center justify-between gap-2 text-left ${
-                          selected ? 'rpg-btn-active' : 'rpg-btn'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-9 h-9 bg-[#4f6341] border border-[#6e6450] flex items-center justify-center shrink-0">
-                            <MonsterSpriteCanvas
-                              species={m.species}
-                              isVariant={m.isVariant}
-                              pixelSize={1}
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-sm font-bold truncate">
-                              {m.name}
-                              {isRetiringThisSeason(m) && (
-                                <span
-                                  className={`ml-1 text-xs ${
-                                    selected ? 'text-[#7a1e12]' : 'text-[#ff9482]'
-                                  }`}
-                                >
-                                  (引退)
-                                </span>
-                              )}
-                            </div>
-                            <div
-                              className={`text-xs font-normal truncate ${
-                                selected ? 'text-[#241b0c]' : 'text-[#efe8d8]'
-                              }`}
-                            >
-                              {SPECIES_META[m.species].name}
-                              {favored ? ' · 有利' : ''}
-                              {!eligible
-                                ? ' · 条件外'
-                                : takenByOther
-                                  ? ' · 第1枠出場中'
-                                  : ''}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <div className="text-sm font-bold tabular-nums">
-                            評価 {est}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => handleChooseTheme('')}
-                    className={`w-full min-h-[36px] px-2.5 py-1 text-xs text-center ${
-                      themeId === '' ? 'rpg-btn-active' : 'rpg-btn'
-                    }`}
-                  >
-                    テーマ大会は出場しない
-                  </button>
-                </div>
-              </div>
+                );
+              })}
             </div>
+          )}
 
-            {/* Sticky Footer */}
-            <div className="shrink-0 pt-2 border-t border-[#524a3c] space-y-1.5">
-              <div className="text-xs text-[#efe8d8] truncate">
-                出場：
-                <strong className="text-[#fffbf0]">
-                  {regularId
-                    ? `${isGrandPrix ? 'GP' : '通常'}(${monsters.find((m) => m.id === regularId)?.name})`
-                    : `${isGrandPrix ? 'GP' : '通常'}なし`}
-                </strong>
-                {' ／ '}
-                <strong className="text-[#ffd866]">
-                  {themeId
-                    ? `テーマ(${monsters.find((m) => m.id === themeId)?.name})`
-                    : 'テーマなし'}
-                </strong>
+          {battle.phase === 'intro' && (
+            <div className="space-y-1.5">
+              <div className="text-xs text-[#e0d6bf] text-center tabular-nums">
+                勝利報酬 <strong className="text-[#ffd866]">{tournament.prize}G</strong> · 負けてもケガ＆絆低下なし
               </div>
               <button
                 type="button"
-                onClick={handleStartTournaments}
-                className="w-full min-h-[46px] px-6 py-2 text-base rpg-btn-primary whitespace-nowrap"
+                onClick={() => {
+                  retroSfx.tournamentStart();
+                  onStartBattle();
+                }}
+                className="w-full min-h-[46px] text-base rpg-btn-primary rpg-btn-guide"
               >
-                {regularId || themeId ? '大会を開始する' : '出場を見送り決算へ'}
+                バトル開始！
               </button>
             </div>
-          </>
-        )}
+          )}
 
-        {/* STAGE 2: Competing */}
-        {stage === 'COMPETING' && currentRun && (
-          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 py-3 text-center overflow-hidden">
-            <p className="text-base sm:text-lg font-bold text-[#fffbf0]">
-              {getRunStageLabel(currentRun)} 競技中！
-            </p>
-            <div className="w-full border-3 border-[#4a3826] bg-[#5c734c] py-4 px-2 grid grid-cols-3 gap-2.5 justify-items-center shadow-[inset_0_-8px_0_0_#4a5e3c]">
-              {currentRun.rankings.map((c) => (
-                <div key={c.id} className="flex flex-col items-center gap-1 min-w-0 w-full">
-                  <MonsterSpriteCanvas
-                    species={c.species}
-                    isVariant={c.isVariant}
-                    pose="train1"
-                    animate
-                    pixelSize={2}
-                  />
-                  <span
-                    className={`text-xs font-bold px-1.5 py-0.5 max-w-full truncate border ${
-                      c.isPlayer
-                        ? 'bg-[#ffd866] text-[#1a140a] border-[#1a140a]'
-                        : 'bg-[#24211b] text-[#fffbf0] border-[#e8dfc8]'
-                    }`}
-                  >
-                    {c.name}
-                  </span>
+          {battle.phase === 'command' && (
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => onSelectCommand('attack')}
+                className="min-h-[62px] px-1.5 py-1.5 rpg-btn flex flex-col items-center justify-center gap-0.5 text-center"
+              >
+                <div className="flex items-center gap-1">
+                  <PixelIconCanvas icon="sword" pixelSize={2} />
+                  <span className="text-sm font-bold whitespace-nowrap">こうげき</span>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
+                <span className="text-xs text-[#e0d6bf] leading-tight">
+                  力・速さ攻撃
+                </span>
+              </button>
 
-        {/* STAGE 3: Results */}
-        {stage === 'RESULTS' && currentRun && (
-          <>
-            <div className="shrink-0 flex items-center justify-between gap-2">
-              <p className="text-xs sm:text-sm font-bold text-[#ffd866] truncate">
-                {getRunStageLabel(currentRun)} 順位発表
-              </p>
-              {!allRevealed && (
-                <button
-                  type="button"
-                  onClick={() => setRevealedCount(currentRun.rankings.length)}
-                  className="min-h-[32px] text-xs px-2.5 py-1 rpg-btn whitespace-nowrap shrink-0"
-                >
-                  すべて表示
-                </button>
-              )}
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
-              <ol className="space-y-1.5">
-                {currentRun.rankings.slice(0, revealedCount).map((entry) => {
-                  const rankColors: Record<number, string> = {
-                    1: 'text-[#ffd866]',
-                    2: 'text-[#f2efe6]',
-                    3: 'text-[#f0a868]',
-                    4: 'text-[#dcd3bc]',
-                    5: 'text-[#dcd3bc]',
-                  };
-                  return (
-                    <li
-                      key={entry.id}
-                      className={`p-2 border-2 flex items-center justify-between gap-2 ${
-                        entry.isPlayer
-                          ? 'bg-[#38301c] border-[#ffd866]'
-                          : 'bg-[#1a1814] border-[#665c4b]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`w-9 text-base font-bold tabular-nums shrink-0 ${
-                            rankColors[entry.rank] ?? 'text-[#efe8d8]'
-                          }`}
-                        >
-                          {entry.rank}位
-                        </span>
-                        <div className="w-10 h-10 bg-[#4f6341] border border-[#6e6450] flex items-center justify-center shrink-0">
-                          <MonsterSpriteCanvas
-                            species={entry.species}
-                            isVariant={entry.isVariant}
-                            pose={entry.rank === 1 ? 'train1' : 'walk1'}
-                            animate={entry.rank === 1 || entry.isPlayer}
-                            pixelSize={1}
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1 text-sm font-bold text-[#fffbf0]">
-                            <span className="truncate">{entry.name}</span>
-                            {entry.isPlayer && (
-                              <span className="text-xs font-bold text-[#ffd866] shrink-0">
-                                (自)
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-[#efe8d8] truncate">
-                            {SPECIES_META[entry.species].name}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-base font-bold text-[#fffbf0] tabular-nums">
-                          {entry.finalScore}pt
-                        </div>
-                        <div className="text-xs text-[#dcd3bc] tabular-nums">
-                          基礎 {entry.baseTotal}
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
-
-              {allRevealed && playerResult && (
-                <div className="rpg-subbox p-2.5 space-y-1.5 border-[#ffd866]">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="text-base font-bold text-[#fffbf0]">
-                      結果：
-                      <span className="text-[#ffd866] tabular-nums">
-                        {playerResult.rank}位
-                      </span>
-                    </span>
-                    <div className="flex items-center gap-2.5 text-sm font-bold tabular-nums">
-                      <span className="text-[#ffd866]">
-                        賞金 +{currentRun.prizeGold}G
-                      </span>
-                      {currentRun.fameGained > 0 && (
-                        <span className="text-[#9be880]">
-                          名声 +{currentRun.fameGained}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <p className="text-xs sm:text-sm text-[#fffbf0] leading-relaxed">
-                    {getTournamentComment(
-                      currentRun.monster,
-                      playerResult.rank,
-                      currentRun.league,
-                      themeDisplayLabel,
-                      currentRun.isGrandPrix
-                    )}
-                  </p>
+              <button
+                type="button"
+                disabled={!canSkill}
+                onClick={() => onSelectCommand('skill')}
+                className={`min-h-[62px] px-1.5 py-1.5 flex flex-col items-center justify-center gap-0.5 text-center ${
+                  canSkill && compat.level === 'great' ? 'rpg-btn-amber' : 'rpg-btn'
+                }`}
+              >
+                <div className="flex items-center gap-1">
+                  <PixelIconCanvas icon="sparkle" pixelSize={2} />
+                  <span className="text-sm font-bold whitespace-nowrap">とくぎ</span>
                 </div>
-              )}
-            </div>
-
-            {allRevealed && playerResult && (
-              <div className="shrink-0 pt-1">
-                <button
-                  type="button"
-                  onClick={handleNextAfterResult}
-                  className="w-full min-h-[46px] px-6 py-2 text-sm sm:text-base rpg-btn-primary whitespace-nowrap"
+                <span
+                  className="text-xs font-bold leading-tight whitespace-nowrap"
+                  style={{ color: canSkill ? compat.color : '#a89f8d' }}
                 >
-                  {runIndex < runs.length - 1
-                    ? `テーマ大会「${themeDisplayLabel}」へ進む`
-                    : 'シーズン収支決算へ'}
-                </button>
-              </div>
-            )}
-          </>
-        )}
+                  {skillBlocked
+                    ? '縛りで禁止'
+                    : `${compat.symbol}${compat.label} (${player.skillUses}/${player.maxSkillUses})`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!canCheer}
+                onClick={() => onSelectCommand('cheer')}
+                className="min-h-[62px] px-1.5 py-1.5 rpg-btn-primary flex flex-col items-center justify-center gap-0.5 text-center"
+              >
+                <div className="flex items-center gap-1">
+                  <PixelIconCanvas icon="heart" pixelSize={2} />
+                  <span className="text-sm font-bold whitespace-nowrap">おうえん</span>
+                </div>
+                <span className="text-xs text-[#e8ffe8] leading-tight tabular-nums">
+                  {cheerBlocked
+                    ? '縛りで禁止'
+                    : canCheer
+                      ? `回復&踏ん張り(-${CHEER_BOND_COST})`
+                      : 'きずなP不足'}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {isEnded && (
+            <button
+              type="button"
+              onClick={() => {
+                retroSfx.select();
+                onFinishBattle();
+              }}
+              className="w-full min-h-[46px] text-base rpg-btn-primary"
+            >
+              {mode === 'walk'
+                ? 'おさんぽ探索にもどる'
+                : mode === 'legend'
+                  ? 'レジェンド結果を受け取る'
+                  : battle.phase === 'victory'
+                    ? '賞金を受け取って牧場へもどる'
+                    : '牧場へもどって鍛え直す'}
+            </button>
+          )}
+
+          {battle.phase === 'command' && (
+            <div className="text-xs text-[#cfc5b0] text-center truncate">
+              選択とくぎ：{player.skillName}（賢さ依存） · 絆 {Math.round(partnerBond)} が踏ん張り率に反映
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
