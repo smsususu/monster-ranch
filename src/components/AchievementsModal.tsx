@@ -31,39 +31,40 @@ export function AchievementsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="実績と名声"
     >
-      <div className="w-full max-w-4xl rpg-window p-4 sm:p-6 my-auto flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
+      <div className="w-full max-w-[464px] max-h-[90dvh] rpg-window p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-3">
-          <div className="flex items-center gap-2.5">
-            <PixelIconCanvas icon="star" pixelSize={3} />
-            <div>
-              <h2 className="text-xl sm:text-2xl text-[#ffd866]">実績・名声</h2>
-              <p className="text-sm text-[#efe8d8] tabular-nums">
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <PixelIconCanvas icon="star" pixelSize={2} />
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg text-[#ffd866]">実績・名声</h2>
+              <p className="text-xs text-[#efe8d8] tabular-nums">
                 実績{' '}
-                <strong className="text-base text-[#ffd866]">
-                  {unlockedCount} / {totalCount}
-                </strong>{' '}
-                達成（{pct}%） · 現在名声{' '}
-                <strong className="text-base text-[#9be880]">{fame}</strong>
+                <strong className="text-sm text-[#ffd866]">
+                  {unlockedCount}/{totalCount}
+                </strong>
+                （{pct}%） · 名声{' '}
+                <strong className="text-sm text-[#9be880]">{fame}</strong>
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[42px] px-4 py-1.5 text-sm rpg-btn whitespace-nowrap shrink-0"
+            className="min-h-[36px] px-3 py-1 text-xs rpg-btn whitespace-nowrap shrink-0"
           >
             閉じる
           </button>
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
         {/* Summary Strip */}
-        <div className="rpg-subbox p-3.5 flex flex-wrap items-center justify-between gap-2.5 text-sm">
+        <div className="rpg-subbox p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[#efe8d8] tabular-nums">
             <span>
               通算優勝：
@@ -96,7 +97,7 @@ export function AchievementsModal({
           <h3 className="text-base text-[#fffbf0]">
             実績一覧（全{totalCount}種）
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 gap-2">
             {ACHIEVEMENT_LIST.map((ach) => {
               const unlocked = unlockedAchievements.includes(ach.id);
               return (
@@ -185,6 +186,7 @@ export function AchievementsModal({
               );
             })}
           </div>
+        </div>
         </div>
       </div>
     </div>

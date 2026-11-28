@@ -814,22 +814,16 @@ export function RanchCanvas({
   };
 
   return (
-    <div className="rpg-window p-2 sm:p-2.5 select-none">
-      <div className="relative w-full overflow-hidden border-2 border-[#3b2f1f] bg-[#44573b]">
+    <div className="rpg-window p-1 select-none flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div className="relative flex-1 min-h-0 w-full overflow-hidden border-2 border-[#3b2f1f] bg-[#44573b] flex items-center justify-center">
         <canvas
           ref={canvasRef}
           width={CANVAS_WIDTH}
           height={CANVAS_HEIGHT}
           onPointerDown={handlePointerDown}
-          className="pixel-canvas block w-full h-auto cursor-pointer touch-manipulation"
+          className="pixel-canvas block max-w-full max-h-full w-auto h-auto cursor-pointer touch-manipulation"
           aria-label="モンスター牧場フィールド（モンスターをタップして選択）"
         />
-      </div>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-sm text-[#efe8d8]">
-        <span>牧場のモンスターをタップして詳細・行動を選べます</span>
-        <span className="hidden sm:inline whitespace-nowrap shrink-0 text-[#dcd3bc]">
-          左奥：餌場 ／ 右奥：訓練場
-        </span>
       </div>
     </div>
   );

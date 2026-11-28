@@ -4,14 +4,20 @@ import { BreedingModal } from './components/BreedingModal';
 import { ClearCelebrationModal } from './components/ClearCelebrationModal';
 import { DexModal } from './components/DexModal';
 import { EggShopModal } from './components/EggShopModal';
-import {
-  EnvironmentBanner,
-  type EnvironmentNotice,
-} from './components/EnvironmentBanner';
+import type { EnvironmentNotice } from './components/EnvironmentBanner';
 import { FamilyTreeModal } from './components/FamilyTreeModal';
 import { MonsterDetailPanel } from './components/MonsterDetailPanel';
+import { OnboardingModal } from './components/OnboardingModal';
 import { PartnerSelectScreen } from './components/PartnerSelectScreen';
-import { PixelIconCanvas } from './components/PixelSpriteCanvas';
+import {
+  MonsterSpriteCanvas,
+  PixelIconCanvas,
+} from './components/PixelSpriteCanvas';
+import {
+  FeedSheetModal,
+  SeasonInfoModal,
+  TrainSheetModal,
+} from './components/RanchActionSheets';
 import { RanchCanvas } from './components/RanchCanvas';
 import { RetiredRecordsModal } from './components/RetiredRecordsModal';
 import { RetirementModal } from './components/RetirementModal';
@@ -34,10 +40,15 @@ import {
   generateSeasonVisitor,
   getAdjustedFeedPrice,
   getDexCompletion,
+  getFatigueLabel,
+  getHungerLabel,
   getMaxRanchMonsters,
+  getMoodLabel,
   getNextUpheavalSeason,
   getSeasonOfYear,
   getShopPrice,
+  getThemeDisplayLabel,
+  getTotalPower,
   getUpheavalLabel,
   GRAND_PRIX_SEASON,
   INITIAL_GOLD,
@@ -52,6 +63,7 @@ import {
   rollUpheaval,
   SEASON_DURATION_SECONDS,
   SPECIES_META,
+  STAT_LIST,
   SUBSIDY_AMOUNT,
   SUBSIDY_MAX_SEASON,
   toRetiredMonster,
@@ -96,9 +108,11 @@ import {
 import { retroSfx } from './utils/sound';
 import {
   clearActiveSession,
+  hasSeenOnboarding,
   loadActiveSession,
   loadGameFromLocalStorage,
   loadMetaProgress,
+  markOnboardingSeen,
   saveActiveSession,
   saveGameToLocalStorage,
 } from './utils/storage';
@@ -118,6 +132,126 @@ function formatCountdown(seconds: number): string {
   const mins = Math.floor(clamped / 60);
   const secs = clamped % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+type GuideTarget = 'feed' | 'rest' | 'train' | 'tournament' | null;
+
+interface NextActionGuide {
+  text: string;
+  target: GuideTarget;
+  icon: 'hungry' | 'tired' | 'training' | 'trophy' | 'sleeping' | 'eating';
+  targetMonsterId?: string;
+}
+
+function isMonsterBusy(m: Monster): boolean {
+  return (
+    m.activity === 'eating' ||
+    m.activity === 'training' ||
+    m.activity === 'resting'
+  );
+}
+
+function computeNextActionGuide(
+  monsters: Monster[],
+  selected: Monster | undefined,
+  seasonTimeLeft: number
+): NextActionGuide {
+  if (seasonTimeLeft <= 30) {
+    return {
+      text: 'もうすぐ大会。「大会」から出場しよう',
+      target: 'tournament',
+      icon: 'trophy',
+    };
+  }
+  if (!selected) {
+    return {
+      text: '「訓練」でパラメータを上げて大会に備えよう',
+      target: 'train',
+      icon: 'training',
+    };
+  }
+
+  if (isMonsterBusy(selected)) {
+    if (selected.activity === 'resting') {
+      return {
+        text: `${selected.name}は休養中…回復を待とう`,
+        target: null,
+        icon: 'sleeping',
+      };
+    }
+    if (selected.activity === 'eating') {
+      return {
+        text: `${selected.name}は食事中…食べ終わるのを待とう`,
+        target: null,
+        icon: 'eating',
+      };
+    }
+    return {
+      text: `${selected.name}は訓練中…成長を待とう`,
+      target: null,
+      icon: 'training',
+    };
+  }
+
+  if (selected.hunger >= 66) {
+    return {
+      text: 'おなかがすいているみたい。「餌やり」を押してみよう',
+      target: 'feed',
+      icon: 'hungry',
+    };
+  }
+  if (selected.fatigue >= 65) {
+    return {
+      text: 'つかれているみたい。「休養」で回復させよう',
+      target: 'rest',
+      icon: 'tired',
+    };
+  }
+
+  const otherHungry = monsters.find(
+    (m) => m.id !== selected.id && !isMonsterBusy(m) && m.hunger >= 66
+  );
+  if (otherHungry) {
+    return {
+      text: `${otherHungry.name}がおなかをすかせているよ（タップで切替）`,
+      target: 'feed',
+      icon: 'hungry',
+      targetMonsterId: otherHungry.id,
+    };
+  }
+
+  const otherTired = monsters.find(
+    (m) => m.id !== selected.id && !isMonsterBusy(m) && m.fatigue >= 65
+  );
+  if (otherTired) {
+    return {
+      text: `${otherTired.name}がつかれているみたい（タップで切替）`,
+      target: 'rest',
+      icon: 'tired',
+      targetMonsterId: otherTired.id,
+    };
+  }
+
+  return {
+    text: '「訓練」でパラメータを上げて大会に備えよう',
+    target: 'train',
+    icon: 'training',
+  };
+}
+
+function getCompactActivityLabel(monster: Monster): string {
+  switch (monster.activity) {
+    case 'eating':
+      return '食事中';
+    case 'training': {
+      const stat = STAT_LIST.find((s) => s.key === monster.trainingStat);
+      return stat ? `${stat.shortLabel}訓練中` : '訓練中';
+    }
+    case 'resting':
+      return '休養中';
+    default:
+      return '';
+  }
 }
 
 interface InitialBootstrapState {
@@ -372,6 +506,9 @@ export default function App() {
   const [resumeToast, setResumeToast] = useState<string | null>(
     () => initialBoot.initialResumeToast
   );
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(
+    () => initialBoot.phase === 'RANCH' && !hasSeenOnboarding()
+  );
   const [muted, setMuted] = useState<boolean>(false);
 
   // Refs for accurate real-time simulation, catch-up, and auto-save
@@ -421,6 +558,7 @@ export default function App() {
 
   const phaseRef = useRef<GamePhase>(phase);
   const overlayRef = useRef<ActiveOverlay>(activeOverlay);
+  const onboardingRef = useRef<boolean>(showOnboarding);
   const floatingRef = useRef<FloatingText[]>(floatingTexts);
   const particlesRef = useRef<RanchParticle[]>(particles);
   const lastTimestampRef = useRef<number>(Date.now());
@@ -716,7 +854,11 @@ export default function App() {
 
   const processElapsedRealTime = useCallback(
     (nowMs: number, fromTabResume = false) => {
-      if (phaseRef.current !== 'RANCH' || overlayRef.current !== 'none') {
+      if (
+        phaseRef.current !== 'RANCH' ||
+        overlayRef.current !== 'none' ||
+        onboardingRef.current
+      ) {
         lastTimestampRef.current = nowMs;
         return;
       }
@@ -950,6 +1092,10 @@ export default function App() {
     setRetireeIndex(0);
     setActiveOverlay('none');
     setPhase('RANCH');
+    if (!hasSeenOnboarding()) {
+      onboardingRef.current = true;
+      setShowOnboarding(true);
+    }
 
     const normalizedPayload: SaveGamePayload = {
       ...payload,
@@ -2005,6 +2151,28 @@ export default function App() {
     setNotices((prev) => prev.filter((n) => n.id !== id));
   };
 
+  const handleFinishOnboarding = () => {
+    markOnboardingSeen();
+    onboardingRef.current = false;
+    setShowOnboarding(false);
+    lastTimestampRef.current = Date.now();
+  };
+
+  const handleEnterTournamentEarly = () => {
+    committedTournamentLeaguesRef.current = new Set();
+    pendingNextSeasonPlanRef.current = null;
+    tournamentStateRef.current = null;
+    setRestoredTournamentState(null);
+    overlayRef.current = 'none';
+    setActiveOverlay('none');
+    seasonTimeRef.current = 0;
+    setSeasonTimeLeft(0);
+    phaseRef.current = 'TOURNAMENT';
+    setPhase('TOURNAMENT');
+    persistActiveSession();
+    retroSfx.tournamentStart();
+  };
+
   if (phase === 'START') {
     return (
       <>
@@ -2049,9 +2217,6 @@ export default function App() {
 
   const selectedMonster =
     monsters.find((m) => m.id === selectedMonsterId) ?? monsters[0];
-  const seasonProgressPct = Math.round(
-    ((SEASON_DURATION_SECONDS - seasonTimeLeft) / SEASON_DURATION_SECONDS) * 100
-  );
   const seasonMeta = getSeasonOfYear(season);
   const maxMonsters = getMaxRanchMonsters(fame);
   const eggShopUnlocked = isFameUnlocked(fame, 'egg_shop');
@@ -2059,61 +2224,81 @@ export default function App() {
   const visitorUnlocked = isFameUnlocked(fame, 'visitor_breeding');
   const upperLeagueUnlocked = isFameUnlocked(fame, 'upper_league');
   const dexStats = getDexCompletion(dex);
+  const currentThemeLabel = getThemeDisplayLabel(currentTheme, season);
+  const upheavalInfo = activeUpheaval ? getUpheavalLabel(activeUpheaval) : null;
+  const upheavalPositive = activeUpheaval
+    ? isPositiveUpheaval(activeUpheaval)
+    : false;
+
+  const selectedBusy = selectedMonster ? isMonsterBusy(selectedMonster) : false;
+  const selectedHasFatigue = selectedMonster
+    ? selectedMonster.fatigue > 0.01
+    : false;
+  const selectedProgressPct =
+    selectedMonster && selectedMonster.actionDuration > 0
+      ? Math.min(
+          100,
+          Math.round(
+            (selectedMonster.actionProgress / selectedMonster.actionDuration) *
+              100
+          )
+        )
+      : 0;
+  const selectedMood = selectedMonster ? getMoodLabel(selectedMonster.mood) : null;
+  const selectedFatigue = selectedMonster
+    ? getFatigueLabel(selectedMonster.fatigue)
+    : null;
+  const selectedHunger = selectedMonster
+    ? getHungerLabel(selectedMonster.hunger)
+    : null;
+
+  const guide = computeNextActionGuide(monsters, selectedMonster, seasonTimeLeft);
+  const canStartTournamentNow = seasonTimeLeft <= 30;
+  const breedingDisabled = monsters.length < 2;
+
+  const toneTextClass = (tone: 'good' | 'mid' | 'bad') =>
+    tone === 'good'
+      ? 'text-[#9be880]'
+      : tone === 'mid'
+        ? 'text-[#ffd866]'
+        : 'text-[#ff9482]';
 
   return (
-    <div className="min-h-screen bg-pixel-meadow-dark text-[#fffbf0] flex flex-col overflow-x-hidden">
-      {/* Retro RPG HUD Header */}
-      <header className="w-full max-w-[1380px] mx-auto px-2.5 sm:px-4 pt-2.5 sm:pt-4">
-        <div className="rpg-window px-3 sm:px-4 py-2.5 flex flex-col gap-2.5">
-          {/* Row 1: Season, Countdown, Funds, Fame, Speed */}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 min-w-0">
-              <span className="font-pixel text-base sm:text-lg text-[#ffd866] whitespace-nowrap shrink-0">
-                {playthroughCount > 1 ? `${playthroughCount}周・` : ''}第
-                {season}シーズン（
-                <span style={{ color: seasonMeta.color }}>
-                  {seasonMeta.label}
-                </span>
-                ）
+    <div className="h-full w-full bg-pixel-meadow-dark text-[#fffbf0] flex justify-center overflow-hidden">
+      <div className="w-full max-w-[480px] h-full flex flex-col overflow-hidden p-1.5 gap-1.5 relative">
+        {/* 1. Top Status Bar (fixed, never pushed off-screen) */}
+        <header className="shrink-0 rpg-window px-2.5 py-1.5 flex flex-col gap-1">
+          {/* Row 1: Season, Countdown, Gold, Fame */}
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="font-pixel text-sm text-[#ffd866] whitespace-nowrap shrink-0">
+              {playthroughCount > 1 ? `${playthroughCount}周・` : ''}第{season}季・
+              <span style={{ color: seasonMeta.color }}>{seasonMeta.label}</span>
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+              <span
+                className={`text-sm font-bold px-1.5 py-0.5 bg-[#1a1814] border ${
+                  canStartTournamentNow
+                    ? 'border-[#ffd866] text-[#ffd866]'
+                    : 'border-[#6e6450] text-[#fffbf0]'
+                }`}
+              >
+                {season === GRAND_PRIX_SEASON ? 'GP' : '大会'}{' '}
+                {formatCountdown(seasonTimeLeft)}
               </span>
-              <div className="flex items-center gap-2 bg-[#1a1814] border-2 border-[#6e6450] px-2.5 py-1">
-                <span className="text-sm text-[#efe8d8] whitespace-nowrap shrink-0">
-                  {season === GRAND_PRIX_SEASON ? 'GPまで' : '大会まで'}
-                </span>
-                <span className="text-base sm:text-lg font-bold text-[#fffbf0] tabular-nums whitespace-nowrap shrink-0">
-                  {formatCountdown(seasonTimeLeft)}
-                </span>
-                <div
-                  className="hidden md:block w-24 h-3 bg-[#12100d] border border-[#7c715b] p-[1px]"
-                  aria-hidden="true"
-                >
-                  <div
-                    className="h-full bg-[#87c762]"
-                    style={{
-                      width: `${Math.min(100, Math.max(0, seasonProgressPct))}%`,
-                    }}
-                  />
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 bg-[#1a1814] border-2 border-[#7c715b] px-2.5 py-1">
+              <span className="text-sm font-bold text-[#ffd866] flex items-center gap-0.5">
                 <PixelIconCanvas icon="coin" pixelSize={2} />
-                <span className="text-base sm:text-lg font-bold text-[#ffd866] tabular-nums whitespace-nowrap">
-                  {gold}G
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 bg-[#1a1814] border-2 border-[#7c715b] px-2.5 py-1">
-                <PixelIconCanvas icon="star" pixelSize={2} />
-                <span className="text-sm text-[#dcd3bc] whitespace-nowrap">
-                  名声
-                </span>
-                <span className="text-base sm:text-lg font-bold text-[#9be880] tabular-nums whitespace-nowrap">
-                  {fame}
-                </span>
-              </div>
+                {gold}G
+              </span>
+              <span className="text-sm font-bold text-[#9be880]">
+                名声{fame}
+              </span>
             </div>
+          </div>
 
+          {/* Row 2: Speed Controls + Tappable Season/Theme/Upheaval Summary */}
+          <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#4d4538]">
             <div
-              className="flex items-center gap-1.5 ml-auto"
+              className="flex items-center gap-1 shrink-0"
               role="group"
               aria-label="時間進行速度"
             >
@@ -2127,7 +2312,7 @@ export default function App() {
                     setSpeed(mult);
                   }}
                   aria-pressed={speed === mult}
-                  className={`min-h-[42px] min-w-[48px] px-2.5 py-1 text-sm sm:text-base font-bold tabular-nums whitespace-nowrap ${
+                  className={`min-h-[28px] min-w-[38px] px-1.5 py-0.5 text-xs font-bold tabular-nums whitespace-nowrap ${
                     speed === mult ? 'rpg-btn-active' : 'rpg-btn'
                   }`}
                 >
@@ -2135,104 +2320,124 @@ export default function App() {
                 </button>
               ))}
             </div>
-          </div>
 
-          {/* Row 2: Ranch Feature Navigation */}
-          <div className="pt-2 border-t border-[#4d4538] flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={monsters.length < 2}
-              onClick={() => handleOpenOverlay('breeding')}
-              className="min-h-[42px] px-3 py-1.5 text-sm rpg-btn-primary flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              onClick={() => handleOpenOverlay('info')}
+              className="flex-1 min-w-0 min-h-[28px] px-2 py-0.5 bg-[#1a1814] border border-[#7c715b] flex items-center justify-between gap-1.5 text-left hover:border-[#ffd866]"
+              aria-label="今シーズンのテーマ・流行・お知らせを見る"
             >
-              <PixelIconCanvas icon="egg" pixelSize={2} />
-              <span>
-                {monsters.length < 2
-                  ? 'モンスターが2匹必要です'
-                  : `配合${bredThisSeason ? '(済)' : ''}`}
+              <span className="text-xs truncate">
+                {upheavalInfo ? (
+                  <span
+                    className={`font-bold ${
+                      upheavalPositive ? 'text-[#9be880]' : 'text-[#ff9482]'
+                    }`}
+                  >
+                    {upheavalPositive ? '★' : '⚠'}
+                    {upheavalInfo.title}
+                  </span>
+                ) : (
+                  <span className="text-[#efe8d8]">
+                    今期テーマ：<strong className="text-[#ffd866]">{currentThemeLabel}</strong>
+                  </span>
+                )}
               </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenOverlay('egg_shop')}
-              className="min-h-[42px] px-3 py-1.5 text-sm rpg-btn-amber flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <PixelIconCanvas icon="coin" pixelSize={2} />
-              <span>{eggShopUnlocked ? 'ショップ★' : 'ショップ'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenOverlay('dex')}
-              className="min-h-[42px] px-3 py-1.5 text-sm rpg-btn flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <PixelIconCanvas icon="book" pixelSize={2} />
-              <span className="tabular-nums">図鑑({dexStats.percent}%)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenOverlay('family_tree')}
-              className="min-h-[42px] px-3 py-1.5 text-sm rpg-btn flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <PixelIconCanvas icon="tree" pixelSize={2} />
-              <span>血統図</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenOverlay('achievements')}
-              className="min-h-[42px] px-3 py-1.5 text-sm rpg-btn flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <PixelIconCanvas icon="star" pixelSize={2} />
-              <span className="tabular-nums">
-                実績({unlockedAchievements.length}/10)
+              <span className="text-xs font-bold text-[#ffd866] shrink-0 whitespace-nowrap">
+                {notices.length > 0 ? `通知${notices.length}` : '情報▸'}
               </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenOverlay('retired')}
-              className="min-h-[42px] px-3 py-1.5 text-sm rpg-btn flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <PixelIconCanvas icon="scroll" pixelSize={2} />
-              <span>
-                引退記録
-                {retiredMonsters.length > 0
-                  ? `(${retiredMonsters.length})`
-                  : ''}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenOverlay('settings')}
-              className="min-h-[42px] px-3 py-1.5 text-sm rpg-btn flex items-center gap-1.5 whitespace-nowrap shrink-0 ml-auto"
-              aria-label="設定とデータ管理"
-            >
-              <PixelIconCanvas icon="gear" pixelSize={2} />
-              <span>設定</span>
             </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Play Workspace */}
-      <main className="w-full max-w-[1380px] mx-auto px-2.5 sm:px-4 py-2.5 sm:py-3.5 flex-1 space-y-3">
-        {/* Persistent Season / Favored Attribute / Theme Forecast / Trend / Upheaval Banner */}
-        <EnvironmentBanner
-          season={season}
-          currentTheme={currentTheme}
-          nextTheme={nextTheme}
-          activeTrend={activeTrend}
-          activeUpheaval={activeUpheaval}
-          notices={notices}
-          onDismissNotice={handleDismissNotice}
-        />
+        {/* 2. Next-Action Guide Bar ("つぎのやること") */}
+        <button
+          type="button"
+          onClick={() => {
+            if (guide.targetMonsterId) {
+              handleSelectMonster(guide.targetMonsterId);
+            } else if (guide.target === 'feed' && selectedMonster && !selectedBusy) {
+              handleOpenOverlay('feed');
+            } else if (guide.target === 'train' && selectedMonster && !selectedBusy) {
+              handleOpenOverlay('train');
+            } else if (
+              guide.target === 'rest' &&
+              selectedMonster &&
+              !selectedBusy &&
+              selectedHasFatigue
+            ) {
+              handleRest(selectedMonster.id);
+            } else if (guide.target === 'tournament') {
+              if (canStartTournamentNow) {
+                handleEnterTournamentEarly();
+              } else {
+                handleOpenOverlay('info');
+              }
+            }
+          }}
+          className="shrink-0 rpg-subbox border-[#ffd866] px-2.5 py-1.5 flex items-center gap-2 text-left hover:bg-[#242016]"
+          aria-live="polite"
+        >
+          <PixelIconCanvas icon={guide.icon} pixelSize={2} />
+          <span className="text-xs font-bold text-[#ffd866] shrink-0">
+            つぎ：
+          </span>
+          <span className="text-xs font-bold text-[#fffbf0] truncate flex-1">
+            {guide.text}
+          </span>
+        </button>
 
-        {selectedMonster && (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.58fr)_minmax(380px,1fr)] gap-3.5 sm:gap-4 items-start">
+        {/* 3. Center Ranch Area (flex-1 min-h-0 absorbs height cleanly) */}
+        <main className="flex-1 min-h-0 flex flex-col gap-1 overflow-hidden">
+          {/* Compact Monster Switcher Strip */}
+          <div className="shrink-0 flex items-center gap-1.5">
+            <div
+              className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto"
+              role="tablist"
+              aria-label="牧場のモンスター切替"
+            >
+              {monsters.map((m) => {
+                const active = selectedMonster?.id === m.id;
+                const needsAttention = m.hunger >= 66 || m.fatigue >= 65;
+                const retiring = isRetiringThisSeason(m);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleSelectMonster(m.id)}
+                    className={`min-h-[30px] px-2 py-0.5 text-xs flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                      active ? 'rpg-btn-active' : 'rpg-btn'
+                    }`}
+                  >
+                    <span>{m.name}</span>
+                    {retiring && (
+                      <span
+                        className={`text-xs font-bold ${
+                          active ? 'text-[#7a1e12]' : 'text-[#ff9482]'
+                        }`}
+                      >
+                        引
+                      </span>
+                    )}
+                    {needsAttention && (
+                      <PixelIconCanvas
+                        icon={m.hunger >= 66 ? 'hungry' : 'tired'}
+                        pixelSize={2}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-xs font-bold text-[#ffd866] bg-[#1a1814] border border-[#6e6450] px-1.5 py-0.5 tabular-nums whitespace-nowrap shrink-0">
+              {monsters.length}/{maxMonsters}体
+            </span>
+          </div>
+
+          {/* Flexible Pixel Pasture Canvas */}
+          {selectedMonster && (
             <RanchCanvas
               monsters={monsters}
               selectedMonsterId={selectedMonster.id}
@@ -2240,174 +2445,516 @@ export default function App() {
               particles={particles}
               onSelectMonster={handleSelectMonster}
             />
+          )}
 
-            <MonsterDetailPanel
-              season={season}
-              activeUpheaval={activeUpheaval}
-              monsters={monsters}
-              maxMonsters={maxMonsters}
-              trainingFacilityUnlocked={trainingFacilityUnlocked}
-              selectedMonster={selectedMonster}
-              gold={gold}
-              onSelectMonster={handleSelectMonster}
-              onFeed={handleFeed}
-              onTrain={handleTrain}
-              onRest={handleRest}
-              onRename={handleRenameMonster}
-            />
+          {/* Selected Monster Compact Summary Card (tappable to open Detail Modal) */}
+          {selectedMonster && selectedMood && selectedFatigue && selectedHunger && (
+            <button
+              type="button"
+              onClick={() => handleOpenOverlay('detail')}
+              className="shrink-0 rpg-subbox px-2 py-1.5 flex items-center gap-2 text-left hover:border-[#ffd866]"
+              aria-label={`${selectedMonster.name}の詳細を開く`}
+            >
+              <div className="w-10 h-10 bg-[#4f6341] border border-[#7c715b] flex items-center justify-center shrink-0">
+                <MonsterSpriteCanvas
+                  species={selectedMonster.species}
+                  isVariant={selectedMonster.isVariant}
+                  pose={
+                    selectedMonster.activity === 'resting'
+                      ? 'sleep1'
+                      : selectedMonster.activity === 'training'
+                        ? 'train1'
+                        : selectedMonster.activity === 'eating'
+                          ? 'eat1'
+                          : 'walk1'
+                  }
+                  animate
+                  pixelSize={1}
+                />
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-sm font-bold text-[#fffbf0] truncate">
+                      {selectedMonster.name}
+                    </span>
+                    <span className="text-xs text-[#dcd3bc] truncate">
+                      {SPECIES_META[selectedMonster.species].name}・
+                      {selectedMonster.age}/{selectedMonster.careerLength}季
+                    </span>
+                  </div>
+                  <span className="text-sm font-bold text-[#ffd866] tabular-nums shrink-0">
+                    総合{getTotalPower(selectedMonster.stats)}
+                  </span>
+                </div>
+
+                {selectedBusy ? (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-[#ffd866] whitespace-nowrap shrink-0">
+                      {getCompactActivityLabel(selectedMonster)}
+                    </span>
+                    <div className="flex-1 h-2.5 bg-[#2e2a23] border border-[#6e6450] p-[1px]">
+                      <div
+                        className="h-full transition-none"
+                        style={{
+                          width: `${selectedProgressPct}%`,
+                          backgroundColor:
+                            selectedMonster.activity === 'training'
+                              ? '#f0c441'
+                              : selectedMonster.activity === 'eating'
+                                ? '#eb7b4b'
+                                : '#76cf87',
+                        }}
+                      />
+                    </div>
+                    <span className="text-xs font-bold text-[#fffbf0] tabular-nums shrink-0">
+                      {selectedProgressPct}%
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-1 text-xs">
+                    <div className="flex items-center gap-2 truncate">
+                      <span className={toneTextClass(selectedMood.tone)}>
+                        機嫌:{selectedMood.text}
+                      </span>
+                      <span className={toneTextClass(selectedFatigue.tone)}>
+                        疲労:{selectedFatigue.text}
+                      </span>
+                      <span className={toneTextClass(selectedHunger.tone)}>
+                        空腹:{selectedHunger.text}
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold text-[#ffd866] shrink-0">
+                      詳細▸
+                    </span>
+                  </div>
+                )}
+              </div>
+            </button>
+          )}
+        </main>
+
+        {/* 4. Bottom Action Deck (always visible inside 100dvh) */}
+        <footer className="shrink-0 rpg-window p-1.5 flex flex-col gap-1.5">
+          {/* Row 1: Primary Care Actions */}
+          <div className="grid grid-cols-4 gap-1.5">
+            <button
+              type="button"
+              disabled={!selectedMonster || selectedBusy}
+              onClick={() => handleOpenOverlay('feed')}
+              className={`min-h-[46px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 leading-none rpg-btn-primary ${
+                guide.target === 'feed' && !guide.targetMonsterId && !selectedBusy
+                  ? 'rpg-btn-guide'
+                  : ''
+              }`}
+            >
+              <div className="flex items-center gap-1">
+                <PixelIconCanvas icon="eating" pixelSize={2} />
+                <span className="text-xs sm:text-sm font-bold whitespace-nowrap">
+                  餌やり
+                </span>
+              </div>
+              {selectedBusy && (
+                <span className="text-xs text-[#d6ccb8] font-normal">行動中</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={!selectedMonster || selectedBusy}
+              onClick={() => handleOpenOverlay('train')}
+              className={`min-h-[46px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 leading-none rpg-btn-amber ${
+                guide.target === 'train' && !selectedBusy ? 'rpg-btn-guide' : ''
+              }`}
+            >
+              <div className="flex items-center gap-1">
+                <PixelIconCanvas icon="training" pixelSize={2} />
+                <span className="text-xs sm:text-sm font-bold whitespace-nowrap">
+                  訓練
+                </span>
+              </div>
+              {selectedBusy && (
+                <span className="text-xs text-[#d6ccb8] font-normal">行動中</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={!selectedMonster || selectedBusy || !selectedHasFatigue}
+              onClick={() => {
+                if (selectedMonster) handleRest(selectedMonster.id);
+              }}
+              className={`min-h-[46px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 leading-none rpg-btn ${
+                guide.target === 'rest' &&
+                !guide.targetMonsterId &&
+                !selectedBusy &&
+                selectedHasFatigue
+                  ? 'rpg-btn-guide'
+                  : ''
+              }`}
+            >
+              <div className="flex items-center gap-1">
+                <PixelIconCanvas icon="sleeping" pixelSize={2} />
+                <span className="text-xs sm:text-sm font-bold whitespace-nowrap">
+                  休養
+                </span>
+              </div>
+              {selectedBusy ? (
+                <span className="text-xs font-normal">行動中</span>
+              ) : !selectedHasFatigue ? (
+                <span className="text-xs font-normal">元気</span>
+              ) : null}
+            </button>
+
+            <button
+              type="button"
+              disabled={!selectedMonster}
+              onClick={() => handleOpenOverlay('detail')}
+              className="min-h-[46px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 leading-none rpg-btn"
+            >
+              <div className="flex items-center gap-1">
+                <PixelIconCanvas icon="heart" pixelSize={2} />
+                <span className="text-xs sm:text-sm font-bold whitespace-nowrap">
+                  詳細
+                </span>
+              </div>
+            </button>
+          </div>
+
+          {/* Row 2: Tournament, Breeding, Shop, Dex */}
+          <div className="grid grid-cols-4 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (canStartTournamentNow) {
+                  handleEnterTournamentEarly();
+                } else {
+                  handleOpenOverlay('info');
+                }
+              }}
+              className={`min-h-[42px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 leading-none ${
+                canStartTournamentNow
+                  ? 'rpg-btn-primary rpg-btn-guide'
+                  : 'rpg-btn'
+              }`}
+            >
+              <div className="flex items-center gap-1">
+                <PixelIconCanvas icon="trophy" pixelSize={2} />
+                <span className="text-xs font-bold whitespace-nowrap">大会</span>
+              </div>
+              <span className="text-xs font-normal tabular-nums text-[#ffd866]">
+                {canStartTournamentNow ? '出場OK' : formatCountdown(seasonTimeLeft)}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={breedingDisabled}
+              onClick={() => handleOpenOverlay('breeding')}
+              className="min-h-[42px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 leading-none rpg-btn-primary"
+            >
+              <div className="flex items-center gap-1">
+                <PixelIconCanvas icon="egg" pixelSize={2} />
+                <span className="text-xs font-bold whitespace-nowrap">
+                  配合{bredThisSeason ? '(済)' : ''}
+                </span>
+              </div>
+              {breedingDisabled && (
+                <span className="text-xs font-normal">2匹必要</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleOpenOverlay('egg_shop')}
+              className="min-h-[42px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 leading-none rpg-btn-amber"
+            >
+              <div className="flex items-center gap-1">
+                <PixelIconCanvas icon="coin" pixelSize={2} />
+                <span className="text-xs font-bold whitespace-nowrap">
+                  {eggShopUnlocked ? '店★' : 'ショップ'}
+                </span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleOpenOverlay('dex')}
+              className="min-h-[42px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 leading-none rpg-btn"
+            >
+              <div className="flex items-center gap-1">
+                <PixelIconCanvas icon="book" pixelSize={2} />
+                <span className="text-xs font-bold whitespace-nowrap">図鑑</span>
+              </div>
+              <span className="text-xs font-normal tabular-nums text-[#ffd866]">
+                {dexStats.percent}%
+              </span>
+            </button>
+          </div>
+
+          {/* Row 3: Achievements, Family Tree, Retired, Settings */}
+          <div className="grid grid-cols-4 gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleOpenOverlay('achievements')}
+              className="min-h-[32px] px-1 py-0.5 text-xs rpg-btn flex items-center justify-center gap-1 whitespace-nowrap"
+            >
+              <PixelIconCanvas icon="star" pixelSize={2} />
+              <span className="tabular-nums">
+                実績({unlockedAchievements.length})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleOpenOverlay('family_tree')}
+              className="min-h-[32px] px-1 py-0.5 text-xs rpg-btn flex items-center justify-center gap-1 whitespace-nowrap"
+            >
+              <PixelIconCanvas icon="tree" pixelSize={2} />
+              <span>血統図</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleOpenOverlay('retired')}
+              className="min-h-[32px] px-1 py-0.5 text-xs rpg-btn flex items-center justify-center gap-1 whitespace-nowrap"
+            >
+              <PixelIconCanvas icon="scroll" pixelSize={2} />
+              <span>引退{retiredMonsters.length > 0 ? `(${retiredMonsters.length})` : ''}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleOpenOverlay('settings')}
+              className="min-h-[32px] px-1 py-0.5 text-xs rpg-btn flex items-center justify-center gap-1 whitespace-nowrap"
+              aria-label="設定とデータ管理"
+            >
+              <PixelIconCanvas icon="gear" pixelSize={2} />
+              <span>設定</span>
+            </button>
+          </div>
+        </footer>
+
+        {/* First-time 3-step Onboarding Guide */}
+        {showOnboarding && phase === 'RANCH' && selectedMonster && (
+          <OnboardingModal
+            partnerName={selectedMonster.name}
+            partnerSpecies={selectedMonster.species}
+            onFinish={handleFinishOnboarding}
+          />
+        )}
+
+        {/* Feed Action Sheet Modal */}
+        {activeOverlay === 'feed' && selectedMonster && (
+          <FeedSheetModal
+            monster={selectedMonster}
+            season={season}
+            gold={gold}
+            activeUpheaval={activeUpheaval}
+            onFeed={handleFeed}
+            onClose={handleCloseOverlay}
+          />
+        )}
+
+        {/* Train Action Sheet Modal */}
+        {activeOverlay === 'train' && selectedMonster && (
+          <TrainSheetModal
+            monster={selectedMonster}
+            activeUpheaval={activeUpheaval}
+            trainingFacilityUnlocked={trainingFacilityUnlocked}
+            onTrain={handleTrain}
+            onClose={handleCloseOverlay}
+          />
+        )}
+
+        {/* Monster Detail Modal */}
+        {activeOverlay === 'detail' && selectedMonster && (
+          <MonsterDetailPanel
+            season={season}
+            activeUpheaval={activeUpheaval}
+            monsters={monsters}
+            maxMonsters={maxMonsters}
+            trainingFacilityUnlocked={trainingFacilityUnlocked}
+            selectedMonster={selectedMonster}
+            gold={gold}
+            onSelectMonster={handleSelectMonster}
+            onFeed={handleFeed}
+            onTrain={handleTrain}
+            onRest={handleRest}
+            onRename={handleRenameMonster}
+            onClose={handleCloseOverlay}
+          />
+        )}
+
+        {/* Season / Tournament Info & Notices Modal */}
+        {activeOverlay === 'info' && (
+          <SeasonInfoModal
+            season={season}
+            seasonTimeLeft={seasonTimeLeft}
+            currentTheme={currentTheme}
+            nextTheme={nextTheme}
+            activeTrend={activeTrend}
+            activeUpheaval={activeUpheaval}
+            notices={notices}
+            onDismissNotice={handleDismissNotice}
+            onEnterTournamentNow={
+              canStartTournamentNow ? handleEnterTournamentEarly : undefined
+            }
+            onClose={handleCloseOverlay}
+          />
+        )}
+
+        {/* Breeding Modal (Ranch + Visitor) */}
+        {activeOverlay === 'breeding' && (
+          <BreedingModal
+            season={season}
+            gold={gold}
+            bredThisSeason={bredThisSeason}
+            visitorUnlocked={visitorUnlocked}
+            visitorBredThisSeason={visitorBredThisSeason}
+            seasonVisitor={seasonVisitor}
+            monsters={monsters}
+            maxMonsters={maxMonsters}
+            onConfirmBreed={handleConfirmBreed}
+            onConfirmVisitorBreed={handleConfirmVisitorBreed}
+            onClose={handleCloseOverlay}
+          />
+        )}
+
+        {/* Unified Monster & Egg Shop Modal */}
+        {activeOverlay === 'egg_shop' && (
+          <EggShopModal
+            gold={gold}
+            fame={fame}
+            eggShopUnlocked={eggShopUnlocked}
+            monsters={monsters}
+            maxMonsters={maxMonsters}
+            onBuyMonster={handleBuyShopMonster}
+            onClose={handleCloseOverlay}
+          />
+        )}
+
+        {/* Monster Dex Modal */}
+        {activeOverlay === 'dex' && (
+          <DexModal dex={dex} onClose={handleCloseOverlay} />
+        )}
+
+        {/* Family Tree Modal */}
+        {activeOverlay === 'family_tree' && (
+          <FamilyTreeModal
+            monsters={monsters}
+            retiredMonsters={retiredMonsters}
+            onClose={handleCloseOverlay}
+          />
+        )}
+
+        {/* Achievements & Fame Unlocks Modal */}
+        {activeOverlay === 'achievements' && (
+          <AchievementsModal
+            unlockedAchievements={unlockedAchievements}
+            fame={fame}
+            titles={titles}
+            totalTournamentWins={totalTournamentWins}
+            totalRetirements={totalRetirements}
+            dexPercent={dexStats.percent}
+            onClose={handleCloseOverlay}
+          />
+        )}
+
+        {/* Retired Records Modal */}
+        {activeOverlay === 'retired' && (
+          <RetiredRecordsModal
+            retiredMonsters={retiredMonsters}
+            onClose={handleCloseOverlay}
+          />
+        )}
+
+        {/* Settings & Save Data Export/Import Modal */}
+        {activeOverlay === 'settings' && (
+          <SettingsModal
+            currentSave={buildSavePayload()}
+            muted={muted}
+            onToggleMute={handleToggleMute}
+            onImportSave={(payload) => {
+              setActiveOverlay('none');
+              applySavePayload(payload);
+            }}
+            onReturnToTitle={handleReturnToTitle}
+            onClose={handleCloseOverlay}
+          />
+        )}
+
+        {/* End-of-Season Dual-League Tournament Modal */}
+        {phase === 'TOURNAMENT' && (
+          <TournamentModal
+            season={season}
+            monsters={monsters}
+            currentTheme={currentTheme}
+            activeTrend={activeTrend}
+            activeUpheaval={activeUpheaval}
+            upperLeagueUnlocked={upperLeagueUnlocked}
+            isGrandPrix={season === GRAND_PRIX_SEASON}
+            initialState={restoredTournamentState}
+            onStateChange={handleTournamentStateChange}
+            onLeagueResultConfirmed={handleLeagueResultConfirmed}
+            onComplete={handleTournamentComplete}
+          />
+        )}
+
+        {/* Season Economy Settlement Modal */}
+        {phase === 'SETTLEMENT' && settlementSummary && (
+          <SettlementModal
+            summary={settlementSummary}
+            onContinue={handleSettlementContinue}
+          />
+        )}
+
+        {/* Season 40 Grand Prix Provisional Clear Celebration Modal */}
+        {phase === 'CLEAR' && (
+          <ClearCelebrationModal
+            season={season}
+            monsters={monsters}
+            fame={fame}
+            totalTournamentWins={totalTournamentWins}
+            totalRetirements={totalRetirements}
+            dexPercent={dexStats.percent}
+            playthroughCount={playthroughCount}
+            onContinuePlaying={handleClearContinue}
+          />
+        )}
+
+        {/* Retirement Ceremony Modal */}
+        {phase === 'RETIREMENT' && (
+          <RetirementModal
+            retirees={pendingRetirees}
+            currentIndex={retireeIndex}
+            onNext={handleNextRetiree}
+          />
+        )}
+
+        {/* Non-intrusive Compact Time Catch-Up Toast */}
+        {resumeToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 rpg-window px-3 py-2 flex items-center gap-2 max-w-[calc(100vw-1.5rem)]"
+          >
+            <PixelIconCanvas icon="star" pixelSize={2} />
+            <span className="text-xs sm:text-sm font-bold text-[#fffbf0] whitespace-nowrap">
+              {resumeToast}
+            </span>
+            <button
+              type="button"
+              onClick={() => setResumeToast(null)}
+              className="min-h-[28px] px-1.5 text-xs font-bold text-[#ffd866] hover:text-[#fffbf0]"
+              aria-label="通知を閉じる"
+            >
+              ×
+            </button>
           </div>
         )}
-      </main>
-
-      {/* Breeding Modal (Ranch + Visitor) */}
-      {activeOverlay === 'breeding' && (
-        <BreedingModal
-          season={season}
-          gold={gold}
-          bredThisSeason={bredThisSeason}
-          visitorUnlocked={visitorUnlocked}
-          visitorBredThisSeason={visitorBredThisSeason}
-          seasonVisitor={seasonVisitor}
-          monsters={monsters}
-          maxMonsters={maxMonsters}
-          onConfirmBreed={handleConfirmBreed}
-          onConfirmVisitorBreed={handleConfirmVisitorBreed}
-          onClose={handleCloseOverlay}
-        />
-      )}
-
-      {/* Unified Monster & Egg Shop Modal */}
-      {activeOverlay === 'egg_shop' && (
-        <EggShopModal
-          gold={gold}
-          fame={fame}
-          eggShopUnlocked={eggShopUnlocked}
-          monsters={monsters}
-          maxMonsters={maxMonsters}
-          onBuyMonster={handleBuyShopMonster}
-          onClose={handleCloseOverlay}
-        />
-      )}
-
-      {/* Monster Dex Modal */}
-      {activeOverlay === 'dex' && (
-        <DexModal dex={dex} onClose={handleCloseOverlay} />
-      )}
-
-      {/* Family Tree Modal */}
-      {activeOverlay === 'family_tree' && (
-        <FamilyTreeModal
-          monsters={monsters}
-          retiredMonsters={retiredMonsters}
-          onClose={handleCloseOverlay}
-        />
-      )}
-
-      {/* Achievements & Fame Unlocks Modal */}
-      {activeOverlay === 'achievements' && (
-        <AchievementsModal
-          unlockedAchievements={unlockedAchievements}
-          fame={fame}
-          titles={titles}
-          totalTournamentWins={totalTournamentWins}
-          totalRetirements={totalRetirements}
-          dexPercent={dexStats.percent}
-          onClose={handleCloseOverlay}
-        />
-      )}
-
-      {/* Retired Records Modal */}
-      {activeOverlay === 'retired' && (
-        <RetiredRecordsModal
-          retiredMonsters={retiredMonsters}
-          onClose={handleCloseOverlay}
-        />
-      )}
-
-      {/* Settings & Save Data Export/Import Modal */}
-      {activeOverlay === 'settings' && (
-        <SettingsModal
-          currentSave={buildSavePayload()}
-          muted={muted}
-          onToggleMute={handleToggleMute}
-          onImportSave={(payload) => {
-            setActiveOverlay('none');
-            applySavePayload(payload);
-          }}
-          onReturnToTitle={handleReturnToTitle}
-          onClose={handleCloseOverlay}
-        />
-      )}
-
-      {/* End-of-Season Dual-League Tournament Modal */}
-      {phase === 'TOURNAMENT' && (
-        <TournamentModal
-          season={season}
-          monsters={monsters}
-          currentTheme={currentTheme}
-          activeTrend={activeTrend}
-          activeUpheaval={activeUpheaval}
-          upperLeagueUnlocked={upperLeagueUnlocked}
-          isGrandPrix={season === GRAND_PRIX_SEASON}
-          initialState={restoredTournamentState}
-          onStateChange={handleTournamentStateChange}
-          onLeagueResultConfirmed={handleLeagueResultConfirmed}
-          onComplete={handleTournamentComplete}
-        />
-      )}
-
-      {/* Season Economy Settlement Modal */}
-      {phase === 'SETTLEMENT' && settlementSummary && (
-        <SettlementModal
-          summary={settlementSummary}
-          onContinue={handleSettlementContinue}
-        />
-      )}
-
-      {/* Season 40 Grand Prix Provisional Clear Celebration Modal */}
-      {phase === 'CLEAR' && (
-        <ClearCelebrationModal
-          season={season}
-          monsters={monsters}
-          fame={fame}
-          totalTournamentWins={totalTournamentWins}
-          totalRetirements={totalRetirements}
-          dexPercent={dexStats.percent}
-          playthroughCount={playthroughCount}
-          onContinuePlaying={handleClearContinue}
-        />
-      )}
-
-      {/* Retirement Ceremony Modal */}
-      {phase === 'RETIREMENT' && (
-        <RetirementModal
-          retirees={pendingRetirees}
-          currentIndex={retireeIndex}
-          onNext={handleNextRetiree}
-        />
-      )}
-
-      {/* Non-intrusive Compact Time Catch-Up Toast */}
-      {resumeToast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-4 right-4 z-40 rpg-window px-3.5 py-2.5 flex items-center gap-2.5 max-w-[calc(100vw-2rem)]"
-        >
-          <PixelIconCanvas icon="star" pixelSize={2} />
-          <span className="text-sm font-bold text-[#fffbf0] whitespace-nowrap">
-            {resumeToast}
-          </span>
-          <button
-            type="button"
-            onClick={() => setResumeToast(null)}
-            className="min-h-[30px] px-2 text-sm font-bold text-[#ffd866] hover:text-[#fffbf0]"
-            aria-label="通知を閉じる"
-          >
-            ×
-          </button>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

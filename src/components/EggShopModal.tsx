@@ -107,44 +107,41 @@ export function EggShopModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="モンスターショップ"
     >
-      <div className="w-full max-w-4xl rpg-window p-4 sm:p-6 my-auto flex flex-col gap-4 max-h-[94vh] overflow-y-auto">
+      <div className="w-full max-w-[464px] max-h-[90dvh] rpg-window p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <PixelIconCanvas icon={mainTab === 'upper' ? 'egg' : 'coin'} pixelSize={3} />
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <PixelIconCanvas icon={mainTab === 'upper' ? 'egg' : 'coin'} pixelSize={2} />
             <div className="min-w-0">
-              <h2 className="text-xl sm:text-2xl text-[#ffd866]">
+              <h2 className="text-base sm:text-lg text-[#ffd866] truncate">
                 モンスターショップ
               </h2>
-              <p className="text-sm text-[#efe8d8]">
-                資金で新しいモンスターを牧場に迎えられます（現在{' '}
-                <strong className="text-base text-[#ffd866] tabular-nums">
+              <p className="text-xs text-[#efe8d8] tabular-nums">
+                牧場{' '}
+                <strong className="text-sm text-[#ffd866]">
                   {monsters.length}/{maxMonsters}体
                 </strong>{' '}
                 · 所持金{' '}
-                <strong className="text-base text-[#ffd866] tabular-nums">
-                  {gold}G
-                </strong>
-                ）
+                <strong className="text-sm text-[#ffd866]">{gold}G</strong>
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[42px] px-4 py-1.5 text-sm rpg-btn whitespace-nowrap shrink-0"
+            className="min-h-[36px] px-3 py-1 text-xs rpg-btn whitespace-nowrap shrink-0"
           >
             閉じる
           </button>
         </div>
 
         {purchasedMonster ? (
-          <div className="space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
             <div className="border-3 border-[#4a3826] bg-[#5c734c] py-5 px-4 flex flex-col items-center gap-3 text-center shadow-[inset_0_-8px_0_0_#4a5e3c]">
               <p className="text-sm sm:text-base font-bold text-[#1a140a] bg-[#fcfaf2] px-4 py-1 border-2 border-[#1a140a]">
                 {purchasedTier === 'shiny_egg'
@@ -203,7 +200,7 @@ export function EggShopModal({
             </div>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
             {/* Main Shop Tabs */}
             <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="ショップカテゴリ">
               <button
@@ -311,7 +308,7 @@ export function EggShopModal({
                 )}
 
                 {/* Species Selector Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[42vh] overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 gap-2">
                   {visibleSpecies.map((spId) => {
                     const meta = SPECIES_META[spId];
                     const selected = effectiveSelectedSpecies === spId;

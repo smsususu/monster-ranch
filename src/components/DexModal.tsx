@@ -24,25 +24,24 @@ export function DexModal({ dex, onClose }: DexModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="モンスター図鑑"
     >
-      <div className="w-full max-w-4xl rpg-window p-4 sm:p-6 my-auto flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
+      <div className="w-full max-w-[464px] max-h-[90dvh] rpg-window p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-3">
-          <div className="flex items-center gap-2.5">
-            <PixelIconCanvas icon="book" pixelSize={3} />
-            <div>
-              <h2 className="text-xl sm:text-2xl text-[#ffd866]">
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <PixelIconCanvas icon="book" pixelSize={2} />
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg text-[#ffd866]">
                 モンスター図鑑
               </h2>
-              <p className="text-sm text-[#efe8d8] tabular-nums">
+              <p className="text-xs text-[#efe8d8] tabular-nums">
                 達成率：
-                <strong className="text-base text-[#ffd866]">
-                  {completion.registered} / {completion.total}（
-                  {completion.percent}%）
+                <strong className="text-sm text-[#ffd866]">
+                  {completion.registered}/{completion.total}（{completion.percent}%）
                 </strong>
               </p>
             </div>
@@ -50,25 +49,23 @@ export function DexModal({ dex, onClose }: DexModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[42px] px-4 py-1.5 text-sm rpg-btn whitespace-nowrap shrink-0"
+            className="min-h-[36px] px-3 py-1 text-xs rpg-btn whitespace-nowrap shrink-0"
           >
             閉じる
           </button>
         </div>
 
         {/* Completion Progress Bar */}
-        <div className="rpg-subbox p-3.5 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="font-bold text-[#fffbf0]">
-              図鑑コンプリート状況
-            </span>
-            <span className="text-base font-bold text-[#ffd866] tabular-nums">
+        <div className="shrink-0 rpg-subbox p-2.5 space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+            <span className="font-bold text-[#fffbf0]">図鑑コンプリート</span>
+            <span className="text-xs font-bold text-[#ffd866] tabular-nums">
               種族 {dex.species.length}/{ALL_SPECIES_LIST.length} · 色違い{' '}
               {dex.variants.length}/{ALL_SPECIES_LIST.length} · 特徴{' '}
               {dex.traits.length}/{TRAIT_LIST.length}
             </span>
           </div>
-          <div className="h-4 bg-[#2e2a23] border border-[#7c715b] p-[1px]">
+          <div className="h-3 bg-[#2e2a23] border border-[#7c715b] p-[1px]">
             <div
               className="h-full bg-[#87c762]"
               style={{ width: `${Math.max(2, completion.percent)}%` }}
@@ -77,20 +74,20 @@ export function DexModal({ dex, onClose }: DexModalProps) {
         </div>
 
         {/* Tabs */}
-        <div className="grid grid-cols-3 gap-2" role="tablist">
+        <div className="shrink-0 grid grid-cols-3 gap-1.5" role="tablist">
           {(
             [
               {
                 id: 'species',
-                label: `種族 (${dex.species.length}/${ALL_SPECIES_LIST.length})`,
+                label: `種族(${dex.species.length}/${ALL_SPECIES_LIST.length})`,
               },
               {
                 id: 'variants',
-                label: `色違い (${dex.variants.length}/${ALL_SPECIES_LIST.length})`,
+                label: `色違い(${dex.variants.length}/${ALL_SPECIES_LIST.length})`,
               },
               {
                 id: 'traits',
-                label: `特徴 (${dex.traits.length}/${TRAIT_LIST.length})`,
+                label: `特徴(${dex.traits.length}/${TRAIT_LIST.length})`,
               },
             ] as { id: DexTab; label: string }[]
           ).map((item) => (
@@ -103,7 +100,7 @@ export function DexModal({ dex, onClose }: DexModalProps) {
                 retroSfx.select();
                 setTab(item.id);
               }}
-              className={`min-h-[44px] px-2 py-1.5 text-sm sm:text-base whitespace-nowrap ${
+              className={`min-h-[38px] px-1.5 py-1 text-xs whitespace-nowrap ${
                 tab === item.id ? 'rpg-btn-active' : 'rpg-btn'
               }`}
             >
@@ -112,9 +109,10 @@ export function DexModal({ dex, onClose }: DexModalProps) {
           ))}
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
         {/* Species Tab */}
         {tab === 'species' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-2">
             {ALL_SPECIES_LIST.map((spId) => {
               const found = dex.species.includes(spId);
               const meta = SPECIES_META[spId];
@@ -180,7 +178,7 @@ export function DexModal({ dex, onClose }: DexModalProps) {
 
         {/* Variants Tab */}
         {tab === 'variants' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-2">
             {ALL_SPECIES_LIST.map((spId) => {
               const found = dex.variants.includes(spId);
               const meta = SPECIES_META[spId];
@@ -239,7 +237,7 @@ export function DexModal({ dex, onClose }: DexModalProps) {
 
         {/* Traits Tab */}
         {tab === 'traits' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-2">
             {TRAIT_LIST.map((trait) => {
               const found = dex.traits.includes(trait.id);
               if (!found) {
@@ -270,6 +268,7 @@ export function DexModal({ dex, onClose }: DexModalProps) {
             })}
           </div>
         )}
+        </div>
       </div>
     </div>
   );

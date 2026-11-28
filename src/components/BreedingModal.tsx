@@ -152,20 +152,20 @@ export function BreedingModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="配合"
     >
-      <div className="w-full max-w-3xl rpg-window p-4 sm:p-6 my-auto flex flex-col gap-4 max-h-[94vh] overflow-y-auto">
+      <div className="w-full max-w-[464px] max-h-[90dvh] rpg-window p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <PixelIconCanvas icon="egg" pixelSize={3} />
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <PixelIconCanvas icon="egg" pixelSize={2} />
             <div className="min-w-0">
-              <h2 className="text-xl sm:text-2xl text-[#ffd866]">配合</h2>
-              <p className="text-sm text-[#efe8d8] tabular-nums">
-                牧場 {monsters.length} / {maxMonsters}体 · 牧場内 {BREED_COST}G
+              <h2 className="text-base sm:text-lg text-[#ffd866]">配合</h2>
+              <p className="text-xs text-[#efe8d8] tabular-nums">
+                牧場 {monsters.length}/{maxMonsters}体 · 牧場内 {BREED_COST}G
                 {visitorUnlocked ? ` ／ 来訪者 ${VISITOR_BREED_COST}G` : ''}
               </p>
             </div>
@@ -173,7 +173,7 @@ export function BreedingModal({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[42px] px-4 py-1.5 text-sm rpg-btn whitespace-nowrap shrink-0"
+            className="min-h-[36px] px-3 py-1 text-xs rpg-btn whitespace-nowrap shrink-0"
           >
             閉じる
           </button>
@@ -181,7 +181,7 @@ export function BreedingModal({
 
         {/* Birth Celebration View */}
         {birthOutcome ? (
-          <div className="space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
             <div className="border-3 border-[#4a3826] bg-[#5c734c] py-5 px-4 flex flex-col items-center gap-3 text-center shadow-[inset_0_-8px_0_0_#4a5e3c]">
               <p className="text-sm sm:text-base font-bold text-[#1a140a] bg-[#fcfaf2] px-4 py-1 border-2 border-[#1a140a]">
                 新しいモンスターが誕生しました！
@@ -295,7 +295,7 @@ export function BreedingModal({
           </div>
         ) : (
           /* Breeding Setup View */
-          <div className="space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
             {/* Mode Switcher Tabs */}
             <div className="grid grid-cols-2 gap-2" role="tablist">
               <button
@@ -354,7 +354,7 @@ export function BreedingModal({
                 )}
 
                 {!notEnoughMonsters && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="grid grid-cols-1 gap-2.5">
                     <ParentSelector
                       title="親1（父）"
                       monsters={monsters}
@@ -453,7 +453,7 @@ export function BreedingModal({
                 )}
 
                 {seasonVisitor && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="grid grid-cols-1 gap-2.5">
                     <ParentSelector
                       title="牧場の親（1体選択）"
                       monsters={monsters}

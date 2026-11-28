@@ -36,6 +36,7 @@ import type {
 const STORAGE_KEY = 'monster_ranch_generation_save_v1';
 const META_STORAGE_KEY = 'monster_ranch_generation_meta_v1';
 const SESSION_STORAGE_KEY = 'monster_ranch_generation_session_v1';
+const ONBOARDING_STORAGE_KEY = 'monster_ranch_generation_onboarding_v1';
 const SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000; // 12 hours
 const EXPORT_PREFIX = 'MRG1:';
 
@@ -49,6 +50,10 @@ const VALID_ACTIVE_PHASES = new Set<ActivePlayPhase>([
 
 const VALID_OVERLAYS = new Set<ActiveOverlay>([
   'none',
+  'feed',
+  'train',
+  'detail',
+  'info',
   'breeding',
   'egg_shop',
   'dex',
@@ -590,3 +595,18 @@ export function loadActiveSession(): ActiveSessionSnapshot | null {
   }
 }
 
+export function hasSeenOnboarding(): boolean {
+  try {
+    return localStorage.getItem(ONBOARDING_STORAGE_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markOnboardingSeen(): void {
+  try {
+    localStorage.setItem(ONBOARDING_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage unavailability
+  }
+}

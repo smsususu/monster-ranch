@@ -180,34 +180,35 @@ export function FamilyTreeModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="血統図（家系図）"
     >
-      <div className="w-full max-w-5xl rpg-window p-4 sm:p-6 my-auto flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
+      <div className="w-full max-w-[464px] max-h-[90dvh] rpg-window p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-3">
-          <div className="flex items-center gap-2.5">
-            <PixelIconCanvas icon="tree" pixelSize={3} />
-            <div>
-              <h2 className="text-xl sm:text-2xl text-[#ffd866]">
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <PixelIconCanvas icon="tree" pixelSize={2} />
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg text-[#ffd866]">
                 血統図（家系図）
               </h2>
-              <p className="text-sm text-[#efe8d8]">
-                個体をクリックすると、その祖先と子孫のつながりをハイライト表示します
+              <p className="text-xs text-[#efe8d8] truncate">
+                タップで祖先と子孫をハイライト表示
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[42px] px-4 py-1.5 text-sm rpg-btn whitespace-nowrap shrink-0"
+            className="min-h-[36px] px-3 py-1 text-xs rpg-btn whitespace-nowrap shrink-0"
           >
             閉じる
           </button>
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
         {/* Focused Lineage Summary */}
         {focusedNode && (
           <div className="rpg-subbox p-3.5 border-[#ffd866] flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -261,7 +262,7 @@ export function FamilyTreeModal({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 gap-2">
                   {group.list.map((node) => {
                     const isFocused = focusedId === node.id;
                     const isRelated = relatedIds.has(node.id);
@@ -350,6 +351,7 @@ export function FamilyTreeModal({
               </div>
             </div>
           ))}
+        </div>
         </div>
       </div>
     </div>

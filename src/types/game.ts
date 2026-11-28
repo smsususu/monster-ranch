@@ -338,6 +338,10 @@ export interface TournamentContestant {
 
 export type ActiveOverlay =
   | 'none'
+  | 'feed'
+  | 'train'
+  | 'detail'
+  | 'info'
   | 'breeding'
   | 'egg_shop'
   | 'dex'

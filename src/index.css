@@ -2,11 +2,23 @@
 
 @layer base {
   html,
+  body,
+  #root {
+    height: 100vh;
+    height: 100dvh;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  html,
   body {
     font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 500;
-    line-height: 1.5;
+    line-height: 1.45;
     background-color: #1c2218;
     color: #fffbf0;
     -webkit-font-smoothing: antialiased;
@@ -154,6 +166,39 @@
   box-shadow:
     inset -2px -2px 0 0 #a37317,
     inset 2px 2px 0 0 #f7cf6a;
+}
+
+/* Highlighted next-action recommended button */
+@keyframes rpg-guide-pulse {
+  0%,
+  100% {
+    box-shadow:
+      inset -2px -2px 0 0 #7a5110,
+      inset 2px 2px 0 0 #ffe999,
+      0 0 0 2px #ffd866,
+      0 0 10px 1px rgba(255, 216, 102, 0.55);
+  }
+  50% {
+    box-shadow:
+      inset -2px -2px 0 0 #7a5110,
+      inset 2px 2px 0 0 #fff4c2,
+      0 0 0 3px #fff2a6,
+      0 0 16px 3px rgba(255, 224, 115, 0.85);
+  }
+}
+
+.rpg-btn-guide:not(:disabled) {
+  border-color: #fff2a6 !important;
+  animation: rpg-guide-pulse 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rpg-btn-guide:not(:disabled) {
+    animation: none;
+    box-shadow:
+      0 0 0 3px #ffd866,
+      2px 2px 0 0 #100f0b;
+  }
 }
 
 /* Muted dark pasture checkerboard outer backdrop */

@@ -39,30 +39,30 @@ export function StartScreen({
   const nextLoopNumber = Math.max(2, metaProgress.playthroughCount + 1);
 
   return (
-    <main className="min-h-screen bg-pixel-meadow-dark flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-2xl rpg-window p-5 sm:p-8 flex flex-col items-center text-center gap-5">
+    <main className="h-full w-full bg-pixel-meadow-dark flex items-center justify-center p-2 overflow-hidden">
+      <div className="w-full max-w-[480px] h-full rpg-window p-3.5 sm:p-5 flex flex-col justify-between items-center text-center gap-2.5 overflow-hidden">
         {/* Title Banner */}
-        <div className="space-y-2">
-          <p className="text-sm sm:text-base tracking-wider text-[#efe8d8] font-bold">
+        <div className="shrink-0 space-y-1 pt-1">
+          <p className="text-xs sm:text-sm tracking-wider text-[#efe8d8] font-bold">
             ドット絵モンスター育成シミュレーション
           </p>
-          <h1 className="text-2xl sm:text-4xl text-[#fffbf0] leading-snug">
+          <h1 className="text-2xl sm:text-3xl text-[#fffbf0] leading-snug">
             モンスター牧場 世代記
           </h1>
           {metaProgress.titles.length > 0 && (
-            <p className="text-sm sm:text-base font-bold text-[#ffd866]">
+            <p className="text-xs sm:text-sm font-bold text-[#ffd866] truncate max-w-full">
               ★ 獲得称号：{metaProgress.titles.join(' ／ ')}
             </p>
           )}
         </div>
 
-        {/* Muted Pixel Meadow Preview Showcase */}
-        <div className="w-full border-3 border-[#4a3826] bg-[#5c734c] px-4 py-5 flex flex-col items-center gap-3 shadow-[inset_0_-10px_0_0_#4a5e3c]">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-5 w-full justify-items-center">
+        {/* Muted Pixel Meadow Preview Showcase (absorbs extra vertical height) */}
+        <div className="w-full flex-1 min-h-0 border-3 border-[#4a3826] bg-[#5c734c] px-2.5 py-3 flex flex-col items-center justify-center gap-2 shadow-[inset_0_-10px_0_0_#4a5e3c] overflow-hidden">
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-3 w-full justify-items-center items-end">
             {SHOWCASE_SPECIES.map((item, idx) => (
               <div
                 key={item.species}
-                className="flex flex-col items-center gap-2"
+                className="flex flex-col items-center gap-1.5 min-w-0 w-full"
               >
                 <MonsterSpriteCanvas
                   species={item.species}
@@ -72,7 +72,7 @@ export function StartScreen({
                   pixelSize={2}
                   flipX={idx >= 2}
                 />
-                <span className="text-sm font-bold text-[#fffbf0] bg-[#24211b] border-2 border-[#e8dfc8] px-2.5 py-0.5 whitespace-nowrap">
+                <span className="text-xs font-bold text-[#fffbf0] bg-[#24211b] border-2 border-[#e8dfc8] px-1.5 py-0.5 truncate max-w-full">
                   {SPECIES_META[item.species].name}
                 </span>
               </div>
@@ -81,87 +81,83 @@ export function StartScreen({
         </div>
 
         {/* Subtitle / Meta Record Summary */}
-        <div className="w-full rpg-subbox p-4 text-center text-sm sm:text-base text-[#fffbf0] leading-relaxed space-y-1.5">
+        <div className="w-full shrink-0 rpg-subbox px-3 py-2 text-center text-xs sm:text-sm text-[#fffbf0] leading-snug space-y-1">
           <p>モンスターを眺め、育て、配合で世代をつなぐ牧場ライフ</p>
           {(dexStats.registered > 0 ||
             metaProgress.unlockedAchievements.length > 0) && (
-            <p className="text-sm text-[#efe8d8] tabular-nums">
+            <p className="text-xs text-[#efe8d8] tabular-nums">
               図鑑{' '}
-              <strong className="text-base text-[#ffd866]">
+              <strong className="text-sm text-[#ffd866]">
                 {dexStats.registered}/{dexStats.total}
               </strong>
               （{dexStats.percent}%） · 実績{' '}
-              <strong className="text-base text-[#9be880]">
+              <strong className="text-sm text-[#9be880]">
                 {metaProgress.unlockedAchievements.length}/10
               </strong>
-              {metaProgress.hasClearedOnce ? ' · 牧場グランプリ到達済み' : ''}
+              {metaProgress.hasClearedOnce ? ' · GP到達済' : ''}
             </p>
           )}
         </div>
 
         {/* Start / Continue / NG+ Actions */}
-        <div className="w-full flex flex-col items-center gap-3">
+        <div className="w-full shrink-0 flex flex-col items-center gap-2">
           {savedData ? (
             <>
               <button
                 type="button"
                 onClick={onContinue}
-                className="w-full sm:w-auto min-w-[280px] min-h-[54px] px-8 py-3 text-lg rpg-btn-primary whitespace-nowrap"
+                className="w-full min-h-[48px] px-6 py-2.5 text-base sm:text-lg rpg-btn-primary whitespace-nowrap"
               >
                 続きから再開する
               </button>
-              <div className="w-full rpg-subbox px-3.5 py-2 text-sm text-[#efe8d8] tabular-nums">
-                保存データ：{savedData.playthroughCount}周目・第
-                <strong className="text-base text-[#fffbf0]">
+              <div className="w-full rpg-subbox px-2.5 py-1.5 text-xs text-[#efe8d8] tabular-nums">
+                保存：{savedData.playthroughCount}周目・第
+                <strong className="text-sm text-[#fffbf0]">
                   {savedData.season}
                 </strong>
-                シーズン · 牧場
-                <strong className="text-base text-[#fffbf0]">
+                季 ·{' '}
+                <strong className="text-sm text-[#fffbf0]">
                   {savedData.monsters.length}
                 </strong>
                 体 · 名声{' '}
-                <strong className="text-base text-[#9be880]">
+                <strong className="text-sm text-[#9be880]">
                   {savedData.fame}
                 </strong>{' '}
                 ·{' '}
-                <strong className="text-base text-[#ffd866]">
+                <strong className="text-sm text-[#ffd866]">
                   {savedData.gold}G
                 </strong>
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-2.5 mt-1">
-                <button
-                  type="button"
-                  onClick={onStartNewGamePlus}
-                  className="min-h-[46px] px-5 py-2 text-sm sm:text-base rpg-btn-amber whitespace-nowrap"
-                >
-                  {nextLoopNumber}周目をはじめる（+{NG_PLUS_GOLD_BONUS}G）
-                </button>
+              <button
+                type="button"
+                onClick={onStartNewGamePlus}
+                className="w-full min-h-[42px] px-4 py-1.5 text-xs sm:text-sm rpg-btn-amber whitespace-nowrap"
+              >
+                {nextLoopNumber}周目をはじめる（図鑑引継／+{NG_PLUS_GOLD_BONUS}G）
+              </button>
+              <div className="w-full grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={onStartNew}
-                  className="min-h-[46px] px-4 py-2 text-sm sm:text-base rpg-btn whitespace-nowrap"
+                  className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm rpg-btn whitespace-nowrap"
                 >
                   はじめから遊ぶ
                 </button>
                 <button
                   type="button"
                   onClick={onOpenImport}
-                  className="min-h-[46px] px-4 py-2 text-sm sm:text-base rpg-btn whitespace-nowrap"
+                  className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm rpg-btn whitespace-nowrap"
                 >
                   データ読み込み
                 </button>
               </div>
-              <p className="text-sm text-[#dcd3bc]">
-                ※ {nextLoopNumber}周目は図鑑・実績・称号を引き継ぎ、初期資金+
-                {NG_PLUS_GOLD_BONUS}Gボーナスで開始します
-              </p>
             </>
           ) : (
             <>
               <button
                 type="button"
                 onClick={onStartNew}
-                className="w-full sm:w-auto min-w-[260px] min-h-[54px] px-8 py-3 text-lg rpg-btn-primary whitespace-nowrap"
+                className="w-full min-h-[50px] px-6 py-2.5 text-base sm:text-lg rpg-btn-primary whitespace-nowrap"
               >
                 牧場をはじめる
               </button>
@@ -169,16 +165,15 @@ export function StartScreen({
                 <button
                   type="button"
                   onClick={onStartNewGamePlus}
-                  className="min-h-[46px] px-6 py-2 text-sm sm:text-base rpg-btn-amber whitespace-nowrap"
+                  className="w-full min-h-[42px] px-4 py-1.5 text-xs sm:text-sm rpg-btn-amber whitespace-nowrap"
                 >
-                  {nextLoopNumber}周目をはじめる（図鑑・実績引継／+
-                  {NG_PLUS_GOLD_BONUS}G）
+                  {nextLoopNumber}周目をはじめる（図鑑引継／+{NG_PLUS_GOLD_BONUS}G）
                 </button>
               )}
               <button
                 type="button"
                 onClick={onOpenImport}
-                className="min-h-[44px] px-5 py-2 text-sm sm:text-base rpg-btn whitespace-nowrap"
+                className="w-full min-h-[40px] px-4 py-1.5 text-xs sm:text-sm rpg-btn whitespace-nowrap"
               >
                 文字列からデータ読み込み
               </button>

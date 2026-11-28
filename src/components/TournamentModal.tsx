@@ -468,111 +468,104 @@ export function TournamentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label={`第${season}シーズン 大会`}
     >
-      <div className="w-full max-w-4xl rpg-window p-4 sm:p-6 my-auto flex flex-col gap-4 max-h-[94vh] overflow-y-auto">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b-2 border-[#6e6450] pb-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <PixelIconCanvas icon="trophy" pixelSize={3} />
+      <div className="w-full max-w-[464px] max-h-[90dvh] rpg-window p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
+        {/* Sticky Header */}
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <PixelIconCanvas icon="trophy" pixelSize={2} />
             <div className="min-w-0">
-              <h2 className="text-xl sm:text-2xl text-[#ffd866]">
+              <h2 className="text-base sm:text-lg text-[#ffd866] truncate">
                 {isGrandPrix
-                  ? `第${season}シーズン 特別大会「牧場グランプリ」`
-                  : `第${season}シーズン 牧場大会（${seasonMeta.label}）`}
+                  ? `第${season}季 牧場グランプリ`
+                  : `第${season}季 牧場大会（${seasonMeta.label}）`}
               </h2>
-              <p className="text-sm text-[#efe8d8]">
-                有利属性：{ELEMENT_LABELS[seasonMeta.favoredAttr]}（大会補正あり） · 流行：
-                {trendMeta.label} · 3位以内で名声UP
+              <p className="text-xs text-[#efe8d8] truncate">
+                有利：{ELEMENT_LABELS[seasonMeta.favoredAttr]} · 流行：{trendMeta.label}
               </p>
             </div>
           </div>
           {stage !== 'SELECT' && currentRun && (
-            <span className="text-sm sm:text-base font-bold text-[#ffd866] bg-[#1a1814] border-2 border-[#7c715b] px-3 py-1 whitespace-nowrap">
-              {getRunStageLabel(currentRun)}
+            <span className="text-xs font-bold text-[#ffd866] bg-[#1a1814] border border-[#7c715b] px-2 py-0.5 whitespace-nowrap shrink-0">
+              {currentRun.league === 'regular'
+                ? currentRun.isGrandPrix
+                  ? 'グランプリ'
+                  : '通常大会'
+                : 'テーマ大会'}
             </span>
           )}
         </div>
 
         {/* STAGE 1: Dual League Entrant Selection */}
         {stage === 'SELECT' && (
-          <div className="space-y-4">
-            {isGrandPrix && (
-              <div className="rpg-subbox p-3.5 border-[#ffd866] text-sm sm:text-base font-bold text-[#ffd866]">
-                ★ 10周年記念 特別大会「牧場グランプリ」開催！第1枠がグランプリ特別戦になります（大会終了後、仮クリア記念演出へ進みます）。
-              </div>
-            )}
+          <>
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-0.5">
+              {isGrandPrix && (
+                <div className="rpg-subbox p-2.5 border-[#ffd866] text-xs font-bold text-[#ffd866]">
+                  ★ 10周年記念「牧場グランプリ」開催！第1枠がグランプリ特別戦です。
+                </div>
+              )}
 
-            {retiringList.length > 0 && (
-              <div className="rpg-subbox p-3.5 border-[#e66c57] text-sm sm:text-base font-bold text-[#ff9482]">
-                引退予告：{retiringList.map((m) => m.name).join('・')}
-                はこのシーズンで引退します。最後の大会を見届けましょう！
-              </div>
-            )}
+              {retiringList.length > 0 && (
+                <div className="rpg-subbox p-2.5 border-[#e66c57] text-xs font-bold text-[#ff9482]">
+                  引退予告：{retiringList.map((m) => m.name).join('・')}は今期で引退します。
+                </div>
+              )}
 
-            {activeUpheaval?.kind === 'attr_ban' && (
-              <div className="rpg-subbox p-3.5 border-[#e66c57] text-sm sm:text-base font-bold text-[#ff9482]">
-                【大変動】{getUpheavalLabel(activeUpheaval).detail}
-              </div>
-            )}
+              {activeUpheaval?.kind === 'attr_ban' && (
+                <div className="rpg-subbox p-2.5 border-[#e66c57] text-xs font-bold text-[#ff9482]">
+                  【大変動】{getUpheavalLabel(activeUpheaval).detail}
+                </div>
+              )}
 
-            {isPrizeFestival && (
-              <div className="rpg-subbox p-3.5 border-[#76cf5b] text-sm sm:text-base font-bold text-[#9be880]">
-                ★ 【大変動】牧場大感謝祭により、すべての大会賞金が+40%増額中！
-              </div>
-            )}
+              {isPrizeFestival && (
+                <div className="rpg-subbox p-2.5 border-[#76cf5b] text-xs font-bold text-[#9be880]">
+                  ★ 【大変動】大感謝祭：全大会賞金+40%増額中！
+                </div>
+              )}
 
-            {isHeatwave && (
-              <div className="rpg-subbox p-3.5 border-[#ffd866] text-sm sm:text-base font-bold text-[#ffd866]">
-                ★ 【大変動】猛暑と熱気ボーナス：3位以内入賞で名声がさらに+3！
-              </div>
-            )}
+              {isHeatwave && (
+                <div className="rpg-subbox p-2.5 border-[#ffd866] text-xs font-bold text-[#ffd866]">
+                  ★ 【大変動】猛暑ボーナス：3位以内入賞で名声+3！
+                </div>
+              )}
 
-            <p className="text-sm sm:text-base text-[#fffbf0]">
-              {isGrandPrix
-                ? '「牧場グランプリ」と「テーマ大会」の2本立てです。各大会に1体ずつ出場できます（同じモンスターは両方に出られません）。'
-                : '「通常大会」と「テーマ大会」の2本立てです。各大会に1体ずつ出場できます（同じモンスターは両方に出られません）。'}
-            </p>
+              <p className="text-xs text-[#efe8d8]">
+                各大会に1体ずつ出場できます（同じモンスターは両方に出られません）。
+              </p>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {/* Regular / Grand Prix Column */}
+              {/* Regular / Grand Prix Section */}
               <div
-                className={`rpg-subbox p-3.5 space-y-3 ${
+                className={`rpg-subbox p-2.5 space-y-2 ${
                   isGrandPrix ? 'border-[#ffd866]' : ''
                 }`}
               >
-                <div className="flex items-baseline justify-between gap-2 border-b border-[#524a3c] pb-2.5">
-                  <div>
-                    <h3 className="text-base sm:text-lg text-[#fffbf0]">
+                <div className="flex items-baseline justify-between gap-2 border-b border-[#524a3c] pb-1.5">
+                  <div className="min-w-0">
+                    <h3 className="text-sm sm:text-base text-[#fffbf0]">
                       {isGrandPrix ? '1. 牧場グランプリ' : '1. 通常大会'}
                     </h3>
-                    <p className="text-sm text-[#dcd3bc]">
-                      {isGrandPrix
-                        ? '10年の集大成・強豪揃いの特別戦'
-                        : '5パラメータの総合力で勝負'}
+                    <p className="text-xs text-[#dcd3bc]">
+                      {isGrandPrix ? '10年の集大成・特別戦' : '5パラメータの総合力勝負'}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-base font-bold text-[#ffd866] tabular-nums">
+                    <div className="text-sm font-bold text-[#ffd866] tabular-nums">
                       優勝 {regularFirstPrize}G
                     </div>
                     {isRegularTrendBoosted && !isGrandPrix && (
-                      <div className="text-sm font-bold text-[#9be880]">
-                        流行+25%
-                      </div>
+                      <div className="text-xs font-bold text-[#9be880]">流行+25%</div>
                     )}
                     {isPrizeFestival && (
-                      <div className="text-sm font-bold text-[#9be880]">
-                        大感謝祭+40%
-                      </div>
+                      <div className="text-xs font-bold text-[#9be880]">感謝祭+40%</div>
                     )}
                   </div>
                 </div>
 
-                {/* Upper League Tier Switcher (when unlocked and not Grand Prix) */}
                 {upperLeagueUnlocked && !isGrandPrix && (
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
@@ -581,7 +574,7 @@ export function TournamentModal({
                         retroSfx.select();
                         setRegularTier('standard');
                       }}
-                      className={`min-h-[40px] px-2.5 py-1 text-sm ${
+                      className={`min-h-[34px] px-2 py-1 text-xs ${
                         regularTier === 'standard' ? 'rpg-btn-active' : 'rpg-btn'
                       }`}
                     >
@@ -593,7 +586,7 @@ export function TournamentModal({
                         retroSfx.select();
                         setRegularTier('upper');
                       }}
-                      className={`min-h-[40px] px-2.5 py-1 text-sm ${
+                      className={`min-h-[34px] px-2 py-1 text-xs ${
                         regularTier === 'upper' ? 'rpg-btn-active' : 'rpg-btn'
                       }`}
                     >
@@ -603,12 +596,12 @@ export function TournamentModal({
                 )}
 
                 {!hasAnyRegularEligible && (
-                  <p className="text-sm font-bold text-[#ff9482]">
+                  <p className="text-xs font-bold text-[#ff9482]">
                     出場できるモンスターがいません
                   </p>
                 )}
 
-                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                <div className="space-y-1.5">
                   {monsters.map((m) => {
                     const banned = !isEligibleForRegular(m);
                     const takenByOther = themeId === m.id;
@@ -630,12 +623,12 @@ export function TournamentModal({
                         type="button"
                         disabled={banned}
                         onClick={() => handleChooseRegular(m.id)}
-                        className={`w-full min-h-[58px] px-2.5 py-2 flex items-center justify-between gap-2 text-left ${
+                        className={`w-full min-h-[48px] px-2 py-1.5 flex items-center justify-between gap-2 text-left ${
                           selected ? 'rpg-btn-active' : 'rpg-btn'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-10 h-10 bg-[#4f6341] border border-[#6e6450] flex items-center justify-center shrink-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-9 h-9 bg-[#4f6341] border border-[#6e6450] flex items-center justify-center shrink-0">
                             <MonsterSpriteCanvas
                               species={m.species}
                               isVariant={m.isVariant}
@@ -643,11 +636,11 @@ export function TournamentModal({
                             />
                           </div>
                           <div className="min-w-0">
-                            <div className="text-sm sm:text-base font-bold truncate">
+                            <div className="text-sm font-bold truncate">
                               {m.name}
                               {isRetiringThisSeason(m) && (
                                 <span
-                                  className={`ml-1.5 text-sm ${
+                                  className={`ml-1 text-xs ${
                                     selected ? 'text-[#7a1e12]' : 'text-[#ff9482]'
                                   }`}
                                 >
@@ -656,7 +649,7 @@ export function TournamentModal({
                               )}
                             </div>
                             <div
-                              className={`text-sm font-normal truncate ${
+                              className={`text-xs font-normal truncate ${
                                 selected ? 'text-[#241b0c]' : 'text-[#efe8d8]'
                               }`}
                             >
@@ -671,15 +664,8 @@ export function TournamentModal({
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <div
-                            className={`text-sm font-normal ${
-                              selected ? 'text-[#241b0c]' : 'text-[#dcd3bc]'
-                            }`}
-                          >
-                            評価
-                          </div>
-                          <div className="text-base font-bold tabular-nums">
-                            {est}
+                          <div className="text-sm font-bold tabular-nums">
+                            評価 {est}
                           </div>
                         </div>
                       </button>
@@ -688,7 +674,7 @@ export function TournamentModal({
                   <button
                     type="button"
                     onClick={() => handleChooseRegular('')}
-                    className={`w-full min-h-[42px] px-3 py-1.5 text-sm text-center ${
+                    className={`w-full min-h-[36px] px-2.5 py-1 text-xs text-center ${
                       regularId === '' ? 'rpg-btn-active' : 'rpg-btn'
                     }`}
                   >
@@ -697,30 +683,24 @@ export function TournamentModal({
                 </div>
               </div>
 
-              {/* Theme League Column */}
-              <div className="rpg-subbox p-3.5 space-y-3 border-[#b5975a]">
-                <div className="flex items-baseline justify-between gap-2 border-b border-[#524a3c] pb-2.5">
-                  <div>
-                    <h3 className="text-base sm:text-lg text-[#ffd866]">
-                      2. テーマ大会：{themeDisplayLabel}
+              {/* Theme League Section */}
+              <div className="rpg-subbox p-2.5 space-y-2 border-[#b5975a]">
+                <div className="flex items-baseline justify-between gap-2 border-b border-[#524a3c] pb-1.5">
+                  <div className="min-w-0">
+                    <h3 className="text-sm sm:text-base text-[#ffd866]">
+                      2. テーマ：{themeDisplayLabel}
                     </h3>
-                    <p className="text-sm text-[#efe8d8]">
-                      {themeMeta.description}
-                    </p>
+                    <p className="text-xs text-[#efe8d8]">{themeMeta.description}</p>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-base font-bold text-[#ffd866] tabular-nums">
+                    <div className="text-sm font-bold text-[#ffd866] tabular-nums">
                       優勝 {themeFirstPrize.amount}G
                     </div>
                     {isThemeTrendBoosted && (
-                      <div className="text-sm font-bold text-[#9be880]">
-                        流行ボーナス
-                      </div>
+                      <div className="text-xs font-bold text-[#9be880]">流行Bonus</div>
                     )}
                     {isPrizeFestival && (
-                      <div className="text-sm font-bold text-[#9be880]">
-                        大感謝祭+40%
-                      </div>
+                      <div className="text-xs font-bold text-[#9be880]">感謝祭+40%</div>
                     )}
                   </div>
                 </div>
@@ -733,7 +713,7 @@ export function TournamentModal({
                         retroSfx.select();
                         setThemeTier('standard');
                       }}
-                      className={`min-h-[40px] px-2.5 py-1 text-sm ${
+                      className={`min-h-[34px] px-2 py-1 text-xs ${
                         themeTier === 'standard' ? 'rpg-btn-active' : 'rpg-btn'
                       }`}
                     >
@@ -745,7 +725,7 @@ export function TournamentModal({
                         retroSfx.select();
                         setThemeTier('upper');
                       }}
-                      className={`min-h-[40px] px-2.5 py-1 text-sm ${
+                      className={`min-h-[34px] px-2 py-1 text-xs ${
                         themeTier === 'upper' ? 'rpg-btn-active' : 'rpg-btn'
                       }`}
                     >
@@ -755,14 +735,14 @@ export function TournamentModal({
                 )}
 
                 {!hasAnyThemeEligible && (
-                  <p className="text-sm font-bold text-[#ff9482]">
+                  <p className="text-xs font-bold text-[#ff9482]">
                     {currentTheme === 'attribute'
-                      ? `${ELEMENT_LABELS[seasonMeta.favoredAttr]}属性のモンスターがいないため出場できません`
+                      ? `${ELEMENT_LABELS[seasonMeta.favoredAttr]}属性がいないため出場不可`
                       : '出場できるモンスターがいません'}
                   </p>
                 )}
 
-                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                <div className="space-y-1.5">
                   {monsters.map((m) => {
                     const eligible = isEligibleForTheme(m);
                     const takenByOther = regularId === m.id;
@@ -784,12 +764,12 @@ export function TournamentModal({
                         type="button"
                         disabled={!eligible}
                         onClick={() => handleChooseTheme(m.id)}
-                        className={`w-full min-h-[58px] px-2.5 py-2 flex items-center justify-between gap-2 text-left ${
+                        className={`w-full min-h-[48px] px-2 py-1.5 flex items-center justify-between gap-2 text-left ${
                           selected ? 'rpg-btn-active' : 'rpg-btn'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-10 h-10 bg-[#4f6341] border border-[#6e6450] flex items-center justify-center shrink-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-9 h-9 bg-[#4f6341] border border-[#6e6450] flex items-center justify-center shrink-0">
                             <MonsterSpriteCanvas
                               species={m.species}
                               isVariant={m.isVariant}
@@ -797,11 +777,11 @@ export function TournamentModal({
                             />
                           </div>
                           <div className="min-w-0">
-                            <div className="text-sm sm:text-base font-bold truncate">
+                            <div className="text-sm font-bold truncate">
                               {m.name}
                               {isRetiringThisSeason(m) && (
                                 <span
-                                  className={`ml-1.5 text-sm ${
+                                  className={`ml-1 text-xs ${
                                     selected ? 'text-[#7a1e12]' : 'text-[#ff9482]'
                                   }`}
                                 >
@@ -810,7 +790,7 @@ export function TournamentModal({
                               )}
                             </div>
                             <div
-                              className={`text-sm font-normal truncate ${
+                              className={`text-xs font-normal truncate ${
                                 selected ? 'text-[#241b0c]' : 'text-[#efe8d8]'
                               }`}
                             >
@@ -825,15 +805,8 @@ export function TournamentModal({
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <div
-                            className={`text-sm font-normal ${
-                              selected ? 'text-[#241b0c]' : 'text-[#dcd3bc]'
-                            }`}
-                          >
-                            評価
-                          </div>
-                          <div className="text-base font-bold tabular-nums">
-                            {est}
+                          <div className="text-sm font-bold tabular-nums">
+                            評価 {est}
                           </div>
                         </div>
                       </button>
@@ -842,7 +815,7 @@ export function TournamentModal({
                   <button
                     type="button"
                     onClick={() => handleChooseTheme('')}
-                    className={`w-full min-h-[42px] px-3 py-1.5 text-sm text-center ${
+                    className={`w-full min-h-[36px] px-2.5 py-1 text-xs text-center ${
                       themeId === '' ? 'rpg-btn-active' : 'rpg-btn'
                     }`}
                   >
@@ -852,9 +825,10 @@ export function TournamentModal({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <span className="text-sm sm:text-base text-[#efe8d8]">
-                出場予定：
+            {/* Sticky Footer */}
+            <div className="shrink-0 pt-2 border-t border-[#524a3c] space-y-1.5">
+              <div className="text-xs text-[#efe8d8] truncate">
+                出場：
                 <strong className="text-[#fffbf0]">
                   {regularId
                     ? `${isGrandPrix ? 'GP' : '通常'}(${monsters.find((m) => m.id === regularId)?.name})`
@@ -866,27 +840,27 @@ export function TournamentModal({
                     ? `テーマ(${monsters.find((m) => m.id === themeId)?.name})`
                     : 'テーマなし'}
                 </strong>
-              </span>
+              </div>
               <button
                 type="button"
                 onClick={handleStartTournaments}
-                className="w-full sm:w-auto min-h-[50px] px-8 py-2.5 text-base rpg-btn-primary whitespace-nowrap"
+                className="w-full min-h-[46px] px-6 py-2 text-base rpg-btn-primary whitespace-nowrap"
               >
                 {regularId || themeId ? '大会を開始する' : '出場を見送り決算へ'}
               </button>
             </div>
-          </div>
+          </>
         )}
 
         {/* STAGE 2: Competing */}
         {stage === 'COMPETING' && currentRun && (
-          <div className="py-5 flex flex-col items-center gap-4 text-center">
-            <p className="text-lg sm:text-xl font-bold text-[#fffbf0]">
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 py-3 text-center overflow-hidden">
+            <p className="text-base sm:text-lg font-bold text-[#fffbf0]">
               {getRunStageLabel(currentRun)} 競技中！
             </p>
-            <div className="w-full border-3 border-[#4a3826] bg-[#5c734c] py-5 px-3 flex flex-wrap items-end justify-center sm:justify-around gap-4 shadow-[inset_0_-8px_0_0_#4a5e3c]">
+            <div className="w-full border-3 border-[#4a3826] bg-[#5c734c] py-4 px-2 grid grid-cols-3 gap-2.5 justify-items-center shadow-[inset_0_-8px_0_0_#4a5e3c]">
               {currentRun.rankings.map((c) => (
-                <div key={c.id} className="flex flex-col items-center gap-2">
+                <div key={c.id} className="flex flex-col items-center gap-1 min-w-0 w-full">
                   <MonsterSpriteCanvas
                     species={c.species}
                     isVariant={c.isVariant}
@@ -895,7 +869,7 @@ export function TournamentModal({
                     pixelSize={2}
                   />
                   <span
-                    className={`text-sm font-bold px-2.5 py-0.5 max-w-[130px] truncate border-2 ${
+                    className={`text-xs font-bold px-1.5 py-0.5 max-w-full truncate border ${
                       c.isPlayer
                         ? 'bg-[#ffd866] text-[#1a140a] border-[#1a140a]'
                         : 'bg-[#24211b] text-[#fffbf0] border-[#e8dfc8]'
@@ -911,136 +885,132 @@ export function TournamentModal({
 
         {/* STAGE 3: Results */}
         {stage === 'RESULTS' && currentRun && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm sm:text-base font-bold text-[#ffd866]">
-                {getRunStageLabel(currentRun)} 順位発表（1位から順に発表！）
+          <>
+            <div className="shrink-0 flex items-center justify-between gap-2">
+              <p className="text-xs sm:text-sm font-bold text-[#ffd866] truncate">
+                {getRunStageLabel(currentRun)} 順位発表
               </p>
               {!allRevealed && (
                 <button
                   type="button"
                   onClick={() => setRevealedCount(currentRun.rankings.length)}
-                  className="min-h-[38px] text-sm px-3.5 py-1 rpg-btn whitespace-nowrap shrink-0"
+                  className="min-h-[32px] text-xs px-2.5 py-1 rpg-btn whitespace-nowrap shrink-0"
                 >
                   すべて表示
                 </button>
               )}
             </div>
 
-            <ol className="space-y-2.5">
-              {currentRun.rankings.slice(0, revealedCount).map((entry) => {
-                const rankColors: Record<number, string> = {
-                  1: 'text-[#ffd866]',
-                  2: 'text-[#f2efe6]',
-                  3: 'text-[#f0a868]',
-                  4: 'text-[#dcd3bc]',
-                  5: 'text-[#dcd3bc]',
-                };
-                return (
-                  <li
-                    key={entry.id}
-                    className={`p-2.5 sm:p-3 border-2 flex items-center justify-between gap-3 ${
-                      entry.isPlayer
-                        ? 'bg-[#38301c] border-[#ffd866]'
-                        : 'bg-[#1a1814] border-[#665c4b]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className={`w-12 text-lg sm:text-xl font-bold tabular-nums shrink-0 ${
-                          rankColors[entry.rank] ?? 'text-[#efe8d8]'
-                        }`}
-                      >
-                        {entry.rank}位
-                      </span>
-                      <div className="w-16 h-16 bg-[#4f6341] border border-[#6e6450] flex items-center justify-center shrink-0">
-                        <MonsterSpriteCanvas
-                          species={entry.species}
-                          isVariant={entry.isVariant}
-                          pose={entry.rank === 1 ? 'train1' : 'walk1'}
-                          animate={entry.rank === 1 || entry.isPlayer}
-                          pixelSize={2}
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5 text-base sm:text-lg font-bold text-[#fffbf0]">
-                          <span className="truncate">{entry.name}</span>
-                          {entry.isPlayer && (
-                            <span className="text-sm font-bold text-[#ffd866] shrink-0">
-                              （自牧場）
-                            </span>
-                          )}
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
+              <ol className="space-y-1.5">
+                {currentRun.rankings.slice(0, revealedCount).map((entry) => {
+                  const rankColors: Record<number, string> = {
+                    1: 'text-[#ffd866]',
+                    2: 'text-[#f2efe6]',
+                    3: 'text-[#f0a868]',
+                    4: 'text-[#dcd3bc]',
+                    5: 'text-[#dcd3bc]',
+                  };
+                  return (
+                    <li
+                      key={entry.id}
+                      className={`p-2 border-2 flex items-center justify-between gap-2 ${
+                        entry.isPlayer
+                          ? 'bg-[#38301c] border-[#ffd866]'
+                          : 'bg-[#1a1814] border-[#665c4b]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`w-9 text-base font-bold tabular-nums shrink-0 ${
+                            rankColors[entry.rank] ?? 'text-[#efe8d8]'
+                          }`}
+                        >
+                          {entry.rank}位
+                        </span>
+                        <div className="w-10 h-10 bg-[#4f6341] border border-[#6e6450] flex items-center justify-center shrink-0">
+                          <MonsterSpriteCanvas
+                            species={entry.species}
+                            isVariant={entry.isVariant}
+                            pose={entry.rank === 1 ? 'train1' : 'walk1'}
+                            animate={entry.rank === 1 || entry.isPlayer}
+                            pixelSize={1}
+                          />
                         </div>
-                        <div className="text-sm text-[#efe8d8]">
-                          {SPECIES_META[entry.species].name}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1 text-sm font-bold text-[#fffbf0]">
+                            <span className="truncate">{entry.name}</span>
+                            {entry.isPlayer && (
+                              <span className="text-xs font-bold text-[#ffd866] shrink-0">
+                                (自)
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-[#efe8d8] truncate">
+                            {SPECIES_META[entry.species].name}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-lg sm:text-xl font-bold text-[#fffbf0] tabular-nums">
-                        {entry.finalScore} pt
+                      <div className="text-right shrink-0">
+                        <div className="text-base font-bold text-[#fffbf0] tabular-nums">
+                          {entry.finalScore}pt
+                        </div>
+                        <div className="text-xs text-[#dcd3bc] tabular-nums">
+                          基礎 {entry.baseTotal}
+                        </div>
                       </div>
-                      <div className="text-sm text-[#dcd3bc] tabular-nums">
-                        基礎 {entry.baseTotal}
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
+                    </li>
+                  );
+                })}
+              </ol>
 
-            {/* Prize, Fame & Comment */}
-            {allRevealed && playerResult && (
-              <div className="rpg-subbox p-4 space-y-3 border-[#ffd866]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-lg sm:text-xl font-bold text-[#fffbf0]">
-                    結果：
-                    <span className="text-[#ffd866] tabular-nums">
-                      {playerResult.rank}位
+              {allRevealed && playerResult && (
+                <div className="rpg-subbox p-2.5 space-y-1.5 border-[#ffd866]">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-base font-bold text-[#fffbf0]">
+                      結果：
+                      <span className="text-[#ffd866] tabular-nums">
+                        {playerResult.rank}位
+                      </span>
                     </span>
-                  </span>
-                  <div className="flex flex-wrap items-center gap-3 text-base sm:text-lg font-bold tabular-nums">
-                    <div className="flex items-center gap-1.5 text-[#ffd866]">
-                      <PixelIconCanvas icon="coin" pixelSize={2} />
-                      <span>賞金 +{currentRun.prizeGold}G</span>
-                      {currentRun.trendBoosted && (
-                        <span className="text-sm text-[#9be880]">(流行)</span>
-                      )}
-                      {currentRun.festivalBoosted && (
-                        <span className="text-sm text-[#9be880]">(感謝祭)</span>
+                    <div className="flex items-center gap-2.5 text-sm font-bold tabular-nums">
+                      <span className="text-[#ffd866]">
+                        賞金 +{currentRun.prizeGold}G
+                      </span>
+                      {currentRun.fameGained > 0 && (
+                        <span className="text-[#9be880]">
+                          名声 +{currentRun.fameGained}
+                        </span>
                       )}
                     </div>
-                    {currentRun.fameGained > 0 && (
-                      <div className="flex items-center gap-1.5 text-[#9be880]">
-                        <PixelIconCanvas icon="star" pixelSize={2} />
-                        <span>名声 +{currentRun.fameGained}</span>
-                      </div>
-                    )}
                   </div>
+                  <p className="text-xs sm:text-sm text-[#fffbf0] leading-relaxed">
+                    {getTournamentComment(
+                      currentRun.monster,
+                      playerResult.rank,
+                      currentRun.league,
+                      themeDisplayLabel,
+                      currentRun.isGrandPrix
+                    )}
+                  </p>
                 </div>
-                <p className="text-sm sm:text-base text-[#fffbf0] leading-relaxed">
-                  {getTournamentComment(
-                    currentRun.monster,
-                    playerResult.rank,
-                    currentRun.league,
-                    themeDisplayLabel,
-                    currentRun.isGrandPrix
-                  )}
-                </p>
-                <div className="pt-1 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={handleNextAfterResult}
-                    className="w-full sm:w-auto min-h-[50px] px-8 py-2.5 text-base rpg-btn-primary whitespace-nowrap"
-                  >
-                    {runIndex < runs.length - 1
-                      ? `テーマ大会「${themeDisplayLabel}」へ進む`
-                      : 'シーズン収支決算へ'}
-                  </button>
-                </div>
+              )}
+            </div>
+
+            {allRevealed && playerResult && (
+              <div className="shrink-0 pt-1">
+                <button
+                  type="button"
+                  onClick={handleNextAfterResult}
+                  className="w-full min-h-[46px] px-6 py-2 text-sm sm:text-base rpg-btn-primary whitespace-nowrap"
+                >
+                  {runIndex < runs.length - 1
+                    ? `テーマ大会「${themeDisplayLabel}」へ進む`
+                    : 'シーズン収支決算へ'}
+                </button>
               </div>
             )}
-          </div>
+          </>
         )}
       </div>
     </div>

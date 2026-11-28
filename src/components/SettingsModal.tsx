@@ -67,31 +67,32 @@ export function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="設定"
     >
-      <div className="w-full max-w-xl rpg-window p-4 sm:p-6 my-auto flex flex-col gap-4">
+      <div className="w-full max-w-[464px] max-h-[90dvh] rpg-window p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-3">
-          <div className="flex items-center gap-2.5">
-            <PixelIconCanvas icon="gear" pixelSize={3} />
-            <h2 className="text-xl sm:text-2xl text-[#ffd866]">
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b-2 border-[#6e6450] pb-2">
+          <div className="flex items-center gap-2">
+            <PixelIconCanvas icon="gear" pixelSize={2} />
+            <h2 className="text-base sm:text-lg text-[#ffd866]">
               設定・データ管理
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[42px] px-4 py-1.5 text-sm rpg-btn whitespace-nowrap shrink-0"
+            className="min-h-[36px] px-3 py-1 text-xs rpg-btn whitespace-nowrap shrink-0"
           >
             閉じる
           </button>
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-0.5">
         {/* Sound Toggle & Auto-save Note */}
-        <div className="rpg-subbox p-3.5 flex flex-wrap items-center justify-between gap-3 text-sm">
+        <div className="rpg-subbox p-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
           <div>
             <div className="text-base font-bold text-[#fffbf0]">効果音</div>
             <div className="text-sm text-[#dcd3bc]">
@@ -196,6 +197,7 @@ export function SettingsModal({
               読み込む
             </button>
           </div>
+        </div>
         </div>
       </div>
     </div>
