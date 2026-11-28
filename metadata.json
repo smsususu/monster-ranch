@@ -1,0 +1,6 @@
+{
+  "name": "モンスター牧場 世代記 プロトタイプ",
+  "description": "ドット絵のモンスターを眺めて育てる育成シミュレーションゲームの核プロトタイプ。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
