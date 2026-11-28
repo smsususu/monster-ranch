@@ -168,49 +168,21 @@
     inset 2px 2px 0 0 #f7cf6a;
 }
 
-/* Highlighted next-action recommended button */
-@keyframes rpg-guide-pulse {
-  0%,
-  100% {
-    box-shadow:
-      inset -2px -2px 0 0 #7a5110,
-      inset 2px 2px 0 0 #ffe999,
-      0 0 0 2px #ffd866,
-      0 0 10px 1px rgba(255, 216, 102, 0.55);
-  }
-  50% {
-    box-shadow:
-      inset -2px -2px 0 0 #7a5110,
-      inset 2px 2px 0 0 #fff4c2,
-      0 0 0 3px #fff2a6,
-      0 0 16px 3px rgba(255, 224, 115, 0.85);
-  }
-}
-
+/* Highlighted next-action recommended button (static crisp gold highlight, zero repaint cost) */
 .rpg-btn-guide:not(:disabled) {
-  border-color: #fff2a6 !important;
-  animation: rpg-guide-pulse 1.5s ease-in-out infinite;
+  border-color: #ffe885 !important;
+  box-shadow:
+    inset -2px -2px 0 0 #7a5110,
+    inset 2px 2px 0 0 #ffe999,
+    0 0 0 2px #ffd866,
+    2px 2px 0 0 #100f0b;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .rpg-btn-guide:not(:disabled) {
-    animation: none;
-    box-shadow:
-      0 0 0 3px #ffd866,
-      2px 2px 0 0 #100f0b;
-  }
-}
-
-/* Muted dark pasture checkerboard outer backdrop */
+/* Muted dark pasture checkerboard outer backdrop (single lightweight 16x16 SVG tile) */
 .bg-pixel-meadow-dark {
   background-color: #1c2218;
-  background-image:
-    linear-gradient(45deg, #21281d 25%, transparent 25%),
-    linear-gradient(-45deg, #21281d 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #21281d 75%),
-    linear-gradient(-45deg, transparent 75%, #21281d 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect width='8' height='8' fill='%2321281d'/%3E%3Crect x='8' y='8' width='8' height='8' fill='%2321281d'/%3E%3C/svg%3E");
+  background-repeat: repeat;
 }
 
 .tabular-nums {

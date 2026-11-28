@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { Partner, WalkSessionState } from '../types/game';
 import { retroSfx } from '../utils/sound';
 import { PartnerSpriteCanvas, PixelIconCanvas } from './PixelSpriteCanvas';
@@ -11,20 +11,39 @@ interface WalkModalProps {
   onReturnHome: () => void;
 }
 
-export function WalkModal({
+const WalkPartnerAvatar = memo(function WalkPartnerAvatar({
+  partner,
+}: {
+  partner: Partner;
+}) {
+  const [animTick, setAnimTick] = useState(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setAnimTick((t) => (t + 1) % 2), 480);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return (
+    <div className="bg-[#2c3d25] border-2 border-[#ffd866] p-1 shrink-0">
+      <PartnerSpriteCanvas
+        formId={partner.formId}
+        bodyColor={partner.bodyColor}
+        pattern={partner.pattern}
+        accessoryId={partner.equippedAccessory}
+        pose={animTick === 0 ? 'walk1' : 'walk2'}
+        pixelSize={2}
+      />
+    </div>
+  );
+});
+
+export const WalkModal = memo(function WalkModal({
   partner,
   session,
   walkBestDepth,
   onStepForward,
   onReturnHome,
 }: WalkModalProps) {
-  const [animTick, setAnimTick] = useState(0);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setAnimTick((t) => (t + 1) % 2), 420);
-    return () => window.clearInterval(id);
-  }, []);
-
   return (
     <div
       className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2 overflow-hidden"
@@ -61,16 +80,7 @@ export function WalkModal({
         {/* Walking Scenic Strip */}
         <div className="shrink-0 bg-[#3a4f31] border-2 border-[#7b6f59] p-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="bg-[#2c3d25] border-2 border-[#ffd866] p-1 shrink-0">
-              <PartnerSpriteCanvas
-                formId={partner.formId}
-                bodyColor={partner.bodyColor}
-                pattern={partner.pattern}
-                accessoryId={partner.equippedAccessory}
-                pose={animTick === 0 ? 'walk1' : 'walk2'}
-                pixelSize={2}
-              />
-            </div>
+            <WalkPartnerAvatar partner={partner} />
             <div className="min-w-0 space-y-1 text-xs">
               <div className="font-pixel text-sm text-[#fffbf0] truncate">
                 {partner.name}と探索中！
@@ -131,4 +141,4 @@ export function WalkModal({
       </div>
     </div>
   );
-}
+});

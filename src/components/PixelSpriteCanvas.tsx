@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import {
   drawAccessoryOverlay,
   drawPixelSprite,
@@ -33,7 +33,7 @@ interface PartnerSpriteCanvasProps {
   className?: string;
 }
 
-export function PartnerSpriteCanvas({
+export const PartnerSpriteCanvas = memo(function PartnerSpriteCanvas({
   formId,
   bodyColor,
   pattern,
@@ -86,7 +86,7 @@ export function PartnerSpriteCanvas({
       aria-hidden="true"
     />
   );
-}
+});
 
 interface EggSpriteCanvasProps {
   eggColor: EggColor;
@@ -95,7 +95,7 @@ interface EggSpriteCanvasProps {
   className?: string;
 }
 
-export function EggSpriteCanvas({
+export const EggSpriteCanvas = memo(function EggSpriteCanvas({
   eggColor,
   phase = 'idle',
   pixelSize = 2,
@@ -126,7 +126,7 @@ export function EggSpriteCanvas({
       aria-hidden="true"
     />
   );
-}
+});
 
 interface PixelIconCanvasProps {
   icon: PixelIconKey;
@@ -134,7 +134,7 @@ interface PixelIconCanvasProps {
   className?: string;
 }
 
-export function PixelIconCanvas({
+export const PixelIconCanvas = memo(function PixelIconCanvas({
   icon,
   pixelSize = 2,
   className = '',
@@ -164,4 +164,4 @@ export function PixelIconCanvas({
       aria-hidden="true"
     />
   );
-}
+});

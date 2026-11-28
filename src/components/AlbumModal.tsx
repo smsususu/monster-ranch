@@ -19,6 +19,49 @@ interface AlbumModalProps {
 
 type AlbumTab = 'photo' | 'memories' | 'dex';
 
+const GroupPhotoLineup = function GroupPhotoLineup({
+  allFamily,
+}: {
+  allFamily: Partner[];
+}) {
+  const [animTick, setAnimTick] = useState(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setAnimTick((t) => (t + 1) % 2), 600);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return (
+    <div className="bg-gradient-to-b from-[#5d7a4f] via-[#6e8a5c] to-[#566e46] border-2 border-[#34452b] p-3 min-h-[168px] flex flex-wrap items-end justify-center gap-3">
+      {allFamily.map((m, idx) => {
+        const isCurrent = idx === 0;
+        const form = PARTNER_FORMS[m.formId] ?? PARTNER_FORMS.baby;
+        return (
+          <div key={m.id} className="flex flex-col items-center gap-1">
+            <PartnerSpriteCanvas
+              formId={m.formId}
+              bodyColor={m.bodyColor}
+              pattern={m.pattern}
+              accessoryId={m.equippedAccessory}
+              pose={animTick === 0 ? 'happy1' : 'happy2'}
+              pixelSize={isCurrent ? 3 : 2}
+            />
+            <div className="bg-[#211d17] border border-[#e8dfca] px-2 py-0.5 text-center">
+              <div className="text-xs font-bold text-[#fffbf0] leading-tight whitespace-nowrap">
+                {isCurrent ? '★' : ''}
+                {m.name}
+              </div>
+              <div className="text-xs text-[#ffd866] leading-tight whitespace-nowrap">
+                {form.name}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
 export function AlbumModal({
   partner,
   homePartners,
@@ -26,13 +69,7 @@ export function AlbumModal({
   onClose,
 }: AlbumModalProps) {
   const [tab, setTab] = useState<AlbumTab>('photo');
-  const [animTick, setAnimTick] = useState(0);
   const [partnerFilter, setPartnerFilter] = useState<string>('all');
-
-  useEffect(() => {
-    const id = window.setInterval(() => setAnimTick((t) => (t + 1) % 2), 600);
-    return () => window.clearInterval(id);
-  }, []);
 
   const allFamily = useMemo(() => [partner, ...homePartners], [partner, homePartners]);
 
@@ -142,36 +179,7 @@ export function AlbumModal({
                 </div>
 
                 {/* Meadow portrait lineup */}
-                <div className="bg-gradient-to-b from-[#5d7a4f] via-[#6e8a5c] to-[#566e46] border-2 border-[#34452b] p-3 min-h-[168px] flex flex-wrap items-end justify-center gap-3">
-                  {allFamily.map((m, idx) => {
-                    const isCurrent = idx === 0;
-                    const form = PARTNER_FORMS[m.formId] ?? PARTNER_FORMS.baby;
-                    return (
-                      <div
-                        key={m.id}
-                        className="flex flex-col items-center gap-1"
-                      >
-                        <PartnerSpriteCanvas
-                          formId={m.formId}
-                          bodyColor={m.bodyColor}
-                          pattern={m.pattern}
-                          accessoryId={m.equippedAccessory}
-                          pose={animTick === 0 ? 'happy1' : 'happy2'}
-                          pixelSize={isCurrent ? 3 : 2}
-                        />
-                        <div className="bg-[#211d17] border border-[#e8dfca] px-2 py-0.5 text-center">
-                          <div className="text-xs font-bold text-[#fffbf0] leading-tight whitespace-nowrap">
-                            {isCurrent ? '★' : ''}
-                            {m.name}
-                          </div>
-                          <div className="text-xs text-[#ffd866] leading-tight whitespace-nowrap">
-                            {form.name}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <GroupPhotoLineup allFamily={allFamily} />
 
                 <p className="text-xs text-[#f5eed9] text-center">
                   現在のパートナーとおうちで待っている子たち、全員のきずな記念写真です。

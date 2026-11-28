@@ -1,5 +1,11 @@
 export type EggColor = 'red' | 'blue' | 'green' | 'yellow';
 
+export type BodyShapeId = 'round' | 'spiky' | 'fluffy' | 'square';
+
+export type ElementType = 'fire' | 'water' | 'grass' | 'thunder' | 'earth';
+
+export type BattleEffectElement = ElementType | 'common';
+
 export type GrowthStage = 'baby' | 'child' | 'youth' | 'mature';
 
 export type YouthPath = 'power' | 'speed' | 'wit';

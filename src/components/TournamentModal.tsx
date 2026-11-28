@@ -1,5 +1,6 @@
+import { memo, useEffect, useState } from 'react';
 import { AFFINITY_LABELS, PERSONALITY_META } from '../data/gameData';
-import type { BattleCommand, BattleState } from '../types/game';
+import type { BattleCommand, BattleMode, BattleState, LearnedSkill } from '../types/game';
 import { CHEER_BOND_COST, getSkillCompatibility } from '../utils/battle';
 import { retroSfx } from '../utils/sound';
 import { PartnerSpriteCanvas, PixelIconCanvas } from './PixelSpriteCanvas';
@@ -13,7 +14,101 @@ interface TournamentModalProps {
   onFinishBattle: () => void;
 }
 
-export function TournamentModal({
+interface BattleLogBoxProps {
+  logs: string[];
+  isEnded: boolean;
+  phase: BattleState['phase'];
+  mode: BattleMode;
+  legendStreakBefore: number;
+  prize: number;
+  learnedSkillResult: LearnedSkill | null | undefined;
+  playerName: string;
+  encouragementLine: string;
+  rivalPostLine: string | null;
+  bondBonus: number;
+  homeCheerBondBonus: number;
+  growthBonus: number;
+}
+
+const BattleLogBox = memo(function BattleLogBox({
+  logs,
+  isEnded,
+  phase,
+  mode,
+  legendStreakBefore,
+  prize,
+  learnedSkillResult,
+  playerName,
+  encouragementLine,
+  rivalPostLine,
+  bondBonus,
+  homeCheerBondBonus,
+  growthBonus,
+}: BattleLogBoxProps) {
+  const recentLogs = logs.slice(-4);
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto rpg-subbox p-2 space-y-1 text-xs sm:text-sm">
+      {recentLogs.map((line, i) => (
+        <p
+          key={`${logs.length - recentLogs.length + i}_${line.slice(0, 12)}`}
+          className={
+            i === recentLogs.length - 1 ? 'text-[#fffbf0] font-bold' : 'text-[#cfc5b0]'
+          }
+        >
+          ▸ {line}
+        </p>
+      ))}
+
+      {isEnded && (
+        <div className="pt-1.5 mt-1 border-t border-[#5c5345] space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`font-pixel text-base ${
+                phase === 'victory' ? 'text-[#ffd866]' : 'text-[#e0d6bf]'
+              }`}
+            >
+              {phase === 'victory'
+                ? mode === 'walk'
+                  ? '★ 野良バトル勝利！'
+                  : mode === 'legend'
+                    ? `★ ${legendStreakBefore + 1}連勝達成！`
+                    : '★ 優勝おめでとう！'
+                : '今回は惜敗…'}
+            </span>
+            <span className="text-xs sm:text-sm font-bold text-[#9be880] tabular-nums">
+              {prize > 0 ? `報酬 +${prize}G` : 'ペナルティなし'}
+            </span>
+          </div>
+
+          {learnedSkillResult && (
+            <div className="bg-[#362c14] border-2 border-[#ffd866] px-2.5 py-1.5 text-xs font-bold text-[#fff2b8]">
+              ★ 見て覚えた！特技「{learnedSkillResult.name}」（
+              {AFFINITY_LABELS[learnedSkillResult.affinity]}）を習得！
+            </div>
+          )}
+
+          <div className="bg-[#fcfaf2] text-[#1b1610] border-2 border-[#1e1913] px-2.5 py-1.5 text-xs font-bold">
+            {playerName}「{encouragementLine}」
+          </div>
+
+          {rivalPostLine && (
+            <div className="bg-[#1e2d3b] text-[#e8f4ff] border border-[#6ec4ff] px-2.5 py-1.5 text-xs">
+              {rivalPostLine}
+            </div>
+          )}
+
+          <div className="text-xs font-bold text-[#ffb8cb] tabular-nums">
+            報酬：きずな +{bondBonus}
+            {homeCheerBondBonus > 0 ? `（おうち応援+${homeCheerBondBonus}含む）` : ''} · 成長P +
+            {growthBonus}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+});
+
+export const TournamentModal = memo(function TournamentModal({
   battle,
   partnerBond,
   onStartBattle,
@@ -24,6 +119,24 @@ export function TournamentModal({
   const { player, enemy, tournament } = battle;
   const mode = battle.mode ?? 'ladder';
   const restriction = battle.restriction ?? 'none';
+
+  // Keep short hit-flash animations strictly local to TournamentModal (zero App-level re-renders).
+  const [flashState, setFlashState] = useState({ player: false, enemy: false });
+
+  useEffect(() => {
+    if (!battle.playerHitFlash && !battle.enemyHitFlash) {
+      setFlashState({ player: false, enemy: false });
+      return;
+    }
+    setFlashState({
+      player: Boolean(battle.playerHitFlash),
+      enemy: Boolean(battle.enemyHitFlash),
+    });
+    const timer = window.setTimeout(() => {
+      setFlashState({ player: false, enemy: false });
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [battle.turn, battle.playerHitFlash, battle.enemyHitFlash]);
 
   const compat = getSkillCompatibility(
     player.skillAffinity,
@@ -107,7 +220,7 @@ export function TournamentModal({
               <div className="flex items-center gap-1.5">
                 <div className="flex-1 h-2.5 bg-[#12100d] border border-[#5c5345]">
                   <div
-                    className="h-full transition-all duration-300"
+                    className="h-full transition-[width] duration-200"
                     style={{
                       width: `${enemyHpPct}%`,
                       backgroundColor:
@@ -123,7 +236,7 @@ export function TournamentModal({
 
             <div
               className={`p-1 border-2 shrink-0 transition-transform ${
-                battle.enemyHitFlash
+                flashState.enemy
                   ? 'bg-[#6b2d26] border-[#ff8566] translate-x-1'
                   : 'bg-[#2c3d25] border-[#8c7f67]'
               }`}
@@ -139,7 +252,7 @@ export function TournamentModal({
             </div>
           </div>
 
-          {/* Home Partners Cheering Strip! */}
+          {/* Home Partners Cheering Strip */}
           {homeCheers.length > 0 && (
             <div className="bg-[#2a3b23] border border-[#8db874] px-2 py-1 flex items-center gap-2 overflow-hidden">
               <div className="flex items-center gap-1 shrink-0">
@@ -166,7 +279,7 @@ export function TournamentModal({
           <div className="flex items-center justify-between gap-2">
             <div
               className={`p-1 border-2 shrink-0 transition-transform ${
-                battle.playerHitFlash
+                flashState.player
                   ? 'bg-[#6b2d26] border-[#ff8566] -translate-x-1'
                   : 'bg-[#2c3d25] border-[#ffd866]'
               }`}
@@ -208,7 +321,7 @@ export function TournamentModal({
               <div className="flex items-center gap-1.5">
                 <div className="flex-1 h-2.5 bg-[#12100d] border border-[#5c5345]">
                   <div
-                    className="h-full transition-all duration-300"
+                    className="h-full transition-[width] duration-200"
                     style={{
                       width: `${playerHpPct}%`,
                       backgroundColor:
@@ -224,73 +337,25 @@ export function TournamentModal({
           </div>
         </div>
 
-        {/* Battle Log Box */}
-        <div className="flex-1 min-h-0 overflow-y-auto rpg-subbox p-2 space-y-1 text-xs sm:text-sm">
-          {battle.logs.slice(-4).map((line, i) => (
-            <p
-              key={`${i}_${line.slice(0, 12)}`}
-              className={
-                i === battle.logs.slice(-4).length - 1
-                  ? 'text-[#fffbf0] font-bold'
-                  : 'text-[#cfc5b0]'
-              }
-            >
-              ▸ {line}
-            </p>
-          ))}
-
-          {isEnded && (
-            <div className="pt-1.5 mt-1 border-t border-[#5c5345] space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`font-pixel text-base ${
-                    battle.phase === 'victory' ? 'text-[#ffd866]' : 'text-[#e0d6bf]'
-                  }`}
-                >
-                  {battle.phase === 'victory'
-                    ? mode === 'walk'
-                      ? '★ 野良バトル勝利！'
-                      : mode === 'legend'
-                        ? `★ ${(battle.legendStreakBefore ?? 0) + 1}連勝達成！`
-                        : '★ 優勝おめでとう！'
-                    : '今回は惜敗…'}
-                </span>
-                <span className="text-xs sm:text-sm font-bold text-[#9be880] tabular-nums">
-                  {battle.prize > 0 ? `報酬 +${battle.prize}G` : 'ペナルティなし'}
-                </span>
-              </div>
-
-              {battle.learnedSkillResult && (
-                <div className="bg-[#362c14] border-2 border-[#ffd866] px-2.5 py-1.5 text-xs font-bold text-[#fff2b8]">
-                  ★ 見て覚えた！特技「{battle.learnedSkillResult.name}」（
-                  {AFFINITY_LABELS[battle.learnedSkillResult.affinity]}）を習得！
-                </div>
-              )}
-
-              <div className="bg-[#fcfaf2] text-[#1b1610] border-2 border-[#1e1913] px-2.5 py-1.5 text-xs font-bold">
-                {player.name}「{battle.encouragementLine}」
-              </div>
-
-              {battle.rivalPostLine && (
-                <div className="bg-[#1e2d3b] text-[#e8f4ff] border border-[#6ec4ff] px-2.5 py-1.5 text-xs">
-                  {battle.rivalPostLine}
-                </div>
-              )}
-
-              <div className="text-xs font-bold text-[#ffb8cb] tabular-nums">
-                報酬：きずな +{battle.bondBonus}
-                {(battle.homeCheerBondBonus ?? 0) > 0
-                  ? `（おうち応援+${battle.homeCheerBondBonus}含む）`
-                  : ''}{' '}
-                · 成長P +{battle.growthBonus}
-              </div>
-            </div>
-          )}
-        </div>
+        {/* Isolated Memoized Battle Log Box */}
+        <BattleLogBox
+          logs={battle.logs}
+          isEnded={isEnded}
+          phase={battle.phase}
+          mode={mode}
+          legendStreakBefore={battle.legendStreakBefore ?? 0}
+          prize={battle.prize}
+          learnedSkillResult={battle.learnedSkillResult}
+          playerName={player.name}
+          encouragementLine={battle.encouragementLine}
+          rivalPostLine={battle.rivalPostLine}
+          bondBonus={battle.bondBonus}
+          homeCheerBondBonus={battle.homeCheerBondBonus ?? 0}
+          growthBonus={battle.growthBonus}
+        />
 
         {/* Bottom 3-Tap Command Deck */}
         <div className="shrink-0 space-y-1.5">
-          {/* Learned Skill Selector Strip (only when partner knows 2+ skills and not blocked) */}
           {battle.phase === 'command' && skills.length > 1 && !skillBlocked && (
             <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
               {skills.map((sk) => {
@@ -426,4 +491,4 @@ export function TournamentModal({
       </div>
     </div>
   );
-}
+});

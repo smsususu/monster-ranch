@@ -1,3 +1,5 @@
+import type { BattleEffectElement } from '../types/game';
+
 // Lightweight retro 8-bit Web Audio API sound effects (no external audio files)
 
 class RetroSoundEngine {
@@ -140,6 +142,68 @@ class RetroSoundEngine {
     this.playTone(493.88, 0.1, 'square', 0.05, 0.1);
     this.playTone(587.33, 0.1, 'square', 0.05, 0.2);
     this.playTone(783.99, 0.22, 'square', 0.055, 0.3);
+  }
+
+  battleAttack() {
+    this.playTone(330, 0.05, 'square', 0.055, 0);
+    this.playTone(220, 0.07, 'sawtooth', 0.06, 0.05);
+    this.playTone(145, 0.1, 'square', 0.065, 0.1);
+  }
+
+  battleSkill(element: BattleEffectElement) {
+    if (element === 'fire') {
+      this.playTone(240, 0.07, 'sawtooth', 0.06, 0);
+      this.playTone(360, 0.08, 'sawtooth', 0.065, 0.06);
+      this.playTone(520, 0.11, 'sawtooth', 0.06, 0.12);
+      this.playTone(290, 0.16, 'square', 0.055, 0.2);
+    } else if (element === 'water') {
+      this.playTone(440, 0.06, 'sine', 0.08, 0);
+      this.playTone(587.33, 0.06, 'sine', 0.08, 0.06);
+      this.playTone(783.99, 0.08, 'sine', 0.08, 0.12);
+      this.playTone(659.25, 0.12, 'triangle', 0.075, 0.19);
+    } else if (element === 'grass') {
+      this.playTone(523.25, 0.06, 'triangle', 0.075, 0);
+      this.playTone(659.25, 0.06, 'triangle', 0.075, 0.06);
+      this.playTone(783.99, 0.07, 'triangle', 0.075, 0.12);
+      this.playTone(987.77, 0.12, 'triangle', 0.07, 0.18);
+    } else if (element === 'thunder') {
+      this.playTone(1180, 0.04, 'square', 0.055, 0);
+      this.playTone(760, 0.05, 'sawtooth', 0.06, 0.045);
+      this.playTone(1360, 0.05, 'square', 0.055, 0.09);
+      this.playTone(480, 0.14, 'sawtooth', 0.065, 0.14);
+    } else if (element === 'earth') {
+      this.playTone(165, 0.09, 'sawtooth', 0.07, 0);
+      this.playTone(130, 0.11, 'square', 0.07, 0.08);
+      this.playTone(110, 0.18, 'triangle', 0.085, 0.17);
+    } else {
+      this.playTone(587.33, 0.06, 'square', 0.05, 0);
+      this.playTone(783.99, 0.06, 'square', 0.05, 0.06);
+      this.playTone(1046.5, 0.12, 'triangle', 0.065, 0.12);
+    }
+  }
+
+  battleCheer() {
+    this.playTone(523.25, 0.08, 'triangle', 0.08, 0);
+    this.playTone(659.25, 0.08, 'triangle', 0.08, 0.08);
+    this.playTone(783.99, 0.09, 'triangle', 0.08, 0.16);
+    this.playTone(1046.5, 0.18, 'sine', 0.085, 0.24);
+  }
+
+  battleDamage(isGreat: boolean) {
+    if (isGreat) {
+      this.playTone(320, 0.06, 'square', 0.065, 0);
+      this.playTone(210, 0.08, 'sawtooth', 0.07, 0.05);
+      this.playTone(640, 0.11, 'square', 0.055, 0.11);
+    } else {
+      this.playTone(210, 0.07, 'square', 0.06, 0);
+      this.playTone(140, 0.09, 'triangle', 0.07, 0.05);
+    }
+  }
+
+  battleEndure() {
+    this.playTone(440, 0.08, 'square', 0.055, 0);
+    this.playTone(587.33, 0.08, 'square', 0.055, 0.08);
+    this.playTone(880, 0.2, 'square', 0.06, 0.16);
   }
 }
 

@@ -1,4 +1,11 @@
-import { useEffect, useRef, type PointerEvent } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  type MutableRefObject,
+  type PointerEvent,
+} from 'react';
 import { DECORATION_MAP } from '../data/customization';
 import {
   FEED_TROUGH_POS,
@@ -24,12 +31,17 @@ import type {
   SpritePose,
 } from '../types/game';
 
-interface RanchCanvasProps {
+export interface LiveRanchSimState {
   partner: Partner;
-  homePartners: Partner[];
-  placedDecorations: DecorationId[];
   floatingTexts: FloatingText[];
   particles: RanchParticle[];
+}
+
+interface RanchCanvasProps {
+  liveSimRef: MutableRefObject<LiveRanchSimState | null>;
+  drawFnRef: MutableRefObject<((nowMs: number) => void) | null>;
+  homePartners: Partner[];
+  placedDecorations: DecorationId[];
   onTapRanch: (ranchX: number, ranchY: number, hitPartner: boolean) => void;
 }
 
@@ -80,8 +92,39 @@ const PEBBLES = [
   { x: 312, y: 388 },
 ];
 
+// Cached static offscreen layers so 400+ background fillRect calls run only ONCE.
+let cachedStaticBg: HTMLCanvasElement | null = null;
+let cachedSouthFence: HTMLCanvasElement | null = null;
+
+function getStaticBackgroundCanvas(): HTMLCanvasElement {
+  if (cachedStaticBg) return cachedStaticBg;
+  const off = document.createElement('canvas');
+  off.width = CANVAS_WIDTH;
+  off.height = CANVAS_HEIGHT;
+  const ctx = off.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+    drawRanchBackground(ctx);
+  }
+  cachedStaticBg = off;
+  return off;
+}
+
+function getSouthFenceCanvas(): HTMLCanvasElement {
+  if (cachedSouthFence) return cachedSouthFence;
+  const off = document.createElement('canvas');
+  off.width = CANVAS_WIDTH;
+  off.height = CANVAS_HEIGHT;
+  const ctx = off.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+    drawHorizontalFence(ctx, 20, CANVAS_WIDTH - 20, 360, 280, 360);
+  }
+  cachedSouthFence = off;
+  return off;
+}
+
 function drawRanchBackground(ctx: CanvasRenderingContext2D) {
-  // Distant woodland strip above north fence
   ctx.fillStyle = '#44573b';
   ctx.fillRect(0, 0, CANVAS_WIDTH, 76);
 
@@ -111,7 +154,6 @@ function drawRanchBackground(ctx: CanvasRenderingContext2D) {
     ctx.fillRect(bx - 4, 44, 10, 4);
   }
 
-  // Main muted meadow grass
   ctx.fillStyle = '#6a8059';
   ctx.fillRect(0, 68, CANVAS_WIDTH, CANVAS_HEIGHT - 68);
 
@@ -127,7 +169,6 @@ function drawRanchBackground(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = '#5b6f4b';
   ctx.fillRect(20, 92, CANVAS_WIDTH - 40, 8);
 
-  // Soft dirt patches
   drawRoundedDirtPatch(ctx, 82, 118, 134, 72);
   drawRoundedDirtPatch(ctx, 434, 122, 122, 70);
   ctx.fillStyle = '#8b7d65';
@@ -552,227 +593,255 @@ function getPartnerPose(partner: Partner): SpritePose {
   }
 }
 
-export function RanchCanvas({
-  partner,
+export const RanchCanvas = memo(function RanchCanvas({
+  liveSimRef,
+  drawFnRef,
   homePartners,
   placedDecorations,
-  floatingTexts,
-  particles,
   onTapRanch,
 }: RanchCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
+  const homePartnersRef = useRef(homePartners);
+  const placedDecorationsRef = useRef(placedDecorations);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  homePartnersRef.current = homePartners;
+  placedDecorationsRef.current = placedDecorations;
 
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-    drawRanchBackground(ctx);
-
-    const nowSec = Date.now() / 1000;
-    const decoAnimTick = Math.floor(nowSec * 2);
-
-    // Background ranch decorations (behind partner)
-    for (const decoId of placedDecorations) {
-      if (decoId === 'arch') continue; // arch draws near south gate
-      const def = DECORATION_MAP[decoId];
-      if (def) {
-        drawRanchDecoration(ctx, decoId, def.x, def.y, decoAnimTick);
+  const drawFrame = useCallback(
+    (nowMs: number) => {
+      const sim = liveSimRef.current;
+      if (!sim) return;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      let ctx = ctxRef.current;
+      if (!ctx) {
+        ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctxRef.current = ctx;
       }
-    }
 
-    // Archived home partners strolling gently in the upper background meadow!
-    if (homePartners.length > 0) {
-      const visibleHome = homePartners.slice(0, 6);
-      visibleHome.forEach((hp, idx) => {
-        const laneY = 104 + (idx % 2) * 18;
-        const speed = 14 + (idx % 3) * 4;
-        const span = 420;
-        const phase = (nowSec * speed + idx * 95) % (span * 2);
-        const goingRight = phase < span;
-        const hx = Math.round(108 + (goingRight ? phase : span * 2 - phase));
-        const hy = laneY + Math.round(Math.sin(nowSec * 2.2 + idx * 1.7) * 3);
-        const hPose: SpritePose = Math.floor(nowSec * 2.4 + idx) % 2 === 0 ? 'walk1' : 'walk2';
+      const { partner, floatingTexts, particles } = sim;
+      const curHome = homePartnersRef.current;
+      const curDecos = placedDecorationsRef.current;
 
-        // Soft small ground shadow
-        ctx.fillStyle = 'rgba(32, 42, 26, 0.28)';
-        ctx.fillRect(hx - 11, hy + 26, 22, 6);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(getStaticBackgroundCanvas(), 0, 0);
 
-        const hGrid = getPartnerSpriteGrid(hp.formId, hPose, hp.pattern);
-        const hPal = getPartnerPalette(hp.bodyColor, hp.pattern, false, hp.formId);
-        drawPixelSprite(ctx, hGrid, hPal, hx - 16, hy, 1, !goingRight);
-        if (hp.equippedAccessory) {
-          drawAccessoryOverlay(ctx, hp.equippedAccessory, hx - 16, hy, 1, !goingRight);
+      const nowSec = nowMs / 1000;
+      const decoAnimTick = Math.floor(nowSec * 2);
+
+      // Background ranch decorations (behind partner)
+      for (const decoId of curDecos) {
+        if (decoId === 'arch') continue;
+        const def = DECORATION_MAP[decoId];
+        if (def) {
+          drawRanchDecoration(ctx, decoId, def.x, def.y, decoAnimTick);
         }
-      });
-    }
+      }
 
-    const mx = Math.round(partner.x * RENDER_SCALE);
-    const my = Math.round(partner.y * RENDER_SCALE);
-    const spriteDisplayPx = MONSTER_SPRITE_SIZE * 2; // 64x64 on 640x400 canvas
+      // Archived home partners strolling gently in the upper background meadow
+      if (curHome.length > 0) {
+        const visibleHome = curHome.slice(0, 6);
+        for (let idx = 0; idx < visibleHome.length; idx++) {
+          const hp = visibleHome[idx];
+          const laneY = 104 + (idx % 2) * 18;
+          const speed = 14 + (idx % 3) * 4;
+          const span = 420;
+          const phase = (nowSec * speed + idx * 95) % (span * 2);
+          const goingRight = phase < span;
+          const hx = Math.round(108 + (goingRight ? phase : span * 2 - phase));
+          const hy = laneY + Math.round(Math.sin(nowSec * 2.2 + idx * 1.7) * 3);
+          const hPose: SpritePose = Math.floor(nowSec * 2.4 + idx) % 2 === 0 ? 'walk1' : 'walk2';
 
-    // Ground shadow
-    ctx.fillStyle = 'rgba(32, 42, 26, 0.36)';
-    ctx.fillRect(mx - 22, my - 2, 44, 10);
-    ctx.fillRect(mx - 18, my - 4, 36, 14);
+          ctx.fillStyle = 'rgba(32, 42, 26, 0.28)';
+          ctx.fillRect(hx - 11, hy + 26, 22, 6);
 
-    // Subtle bounce during active motion
-    const hopY =
-      (partner.activity === 'training' || partner.activity === 'playing') && partner.animFrame === 0
-        ? -6
-        : partner.activity === 'petting' && partner.animFrame === 1
-          ? -5
-          : partner.activity === 'walking' && partner.animFrame === 1
-            ? -2
-            : 0;
+          const hGrid = getPartnerSpriteGrid(hp.formId, hPose, hp.pattern);
+          const hPal = getPartnerPalette(hp.bodyColor, hp.pattern, false, hp.formId);
+          drawPixelSprite(ctx, hGrid, hPal, hx - 16, hy, 1, !goingRight);
+          if (hp.equippedAccessory) {
+            drawAccessoryOverlay(ctx, hp.equippedAccessory, hx - 16, hy, 1, !goingRight);
+          }
+        }
+      }
 
-    // Partner 32x32 pixel sprite at 2x scale
-    const pose = getPartnerPose(partner);
-    const grid = getPartnerSpriteGrid(partner.formId, pose, partner.pattern);
-    const palette = getPartnerPalette(
-      partner.bodyColor,
-      partner.pattern,
-      partner.isSick,
-      partner.formId
-    );
-    const spriteDrawX = mx - spriteDisplayPx / 2;
-    const spriteDrawY = my - 56 + hopY;
-    drawPixelSprite(
-      ctx,
-      grid,
-      palette,
-      spriteDrawX,
-      spriteDrawY,
-      2,
-      partner.facing === 'left'
-    );
-    if (partner.equippedAccessory) {
-      drawAccessoryOverlay(
+      const mx = Math.round(partner.x * RENDER_SCALE);
+      const my = Math.round(partner.y * RENDER_SCALE);
+      const spriteDisplayPx = MONSTER_SPRITE_SIZE * 2;
+
+      // Ground shadow
+      ctx.fillStyle = 'rgba(32, 42, 26, 0.36)';
+      ctx.fillRect(mx - 22, my - 2, 44, 10);
+      ctx.fillRect(mx - 18, my - 4, 36, 14);
+
+      const hopY =
+        (partner.activity === 'training' || partner.activity === 'playing') &&
+        partner.animFrame === 0
+          ? -6
+          : partner.activity === 'petting' && partner.animFrame === 1
+            ? -5
+            : partner.activity === 'walking' && partner.animFrame === 1
+              ? -2
+              : 0;
+
+      const pose = getPartnerPose(partner);
+      const grid = getPartnerSpriteGrid(partner.formId, pose, partner.pattern);
+      const palette = getPartnerPalette(
+        partner.bodyColor,
+        partner.pattern,
+        partner.isSick,
+        partner.formId
+      );
+      const spriteDrawX = mx - spriteDisplayPx / 2;
+      const spriteDrawY = my - 56 + hopY;
+      drawPixelSprite(
         ctx,
-        partner.equippedAccessory,
+        grid,
+        palette,
         spriteDrawX,
         spriteDrawY,
         2,
         partner.facing === 'left'
       );
-    }
-
-    // Animated Zzz badge when resting
-    if (partner.activity === 'resting') {
-      const zY = my - 44 - (partner.animFrame === 1 ? 6 : 0);
-      const zX = mx + 26 + (partner.animFrame === 1 ? 4 : 0);
-      drawSleepBadge(ctx, zX, zY, partner.animFrame === 1 ? 'Z' : 'z');
-    }
-
-    // Progress bar beneath partner when performing a timed action
-    if (partner.actionDuration > 0 && partner.activity !== 'petting') {
-      const pct = Math.max(0, Math.min(1, partner.actionProgress / partner.actionDuration));
-      const barW = 54;
-      const barX = mx - barW / 2;
-      const barY = my + 10;
-      ctx.fillStyle = '#1b1712';
-      ctx.fillRect(barX - 2, barY - 2, barW + 4, 10);
-      ctx.fillStyle = '#3d372e';
-      ctx.fillRect(barX, barY, barW, 6);
-      ctx.fillStyle =
-        partner.activity === 'training'
-          ? '#f5cb4d'
-          : partner.activity === 'eating'
-            ? '#ed8152'
-            : partner.activity === 'playing'
-              ? '#ff96c5'
-              : partner.activity === 'washing'
-                ? '#7ce0ff'
-                : '#79d698';
-      ctx.fillRect(barX, barY, Math.round(barW * pct), 6);
-    }
-
-    // Speech bubble / urgent need indicator
-    let displayBubble: BubbleIconType = partner.bubble;
-    let displayText = partner.bubbleText;
-    if (displayBubble === 'none') {
-      if (partner.isSick) {
-        displayBubble = 'sick';
-        displayText = 'うぅ…だるいよ…';
-      } else if (partner.hunger <= 35) {
-        displayBubble = 'hungry';
-        displayText = 'おなかすいたな…';
-      } else if (partner.cleanliness <= 35) {
-        displayBubble = 'dirty';
-        displayText = 'ちょっと汚れたかも';
-      } else if (partner.fatigue >= 68) {
-        displayBubble = 'tired';
-        displayText = 'すこし休みたいな…';
-      } else if (partner.mood <= 36) {
-        displayBubble = 'gloomy';
-        displayText = '遊んでほしいな…';
+      if (partner.equippedAccessory) {
+        drawAccessoryOverlay(
+          ctx,
+          partner.equippedAccessory,
+          spriteDrawX,
+          spriteDrawY,
+          2,
+          partner.facing === 'left'
+        );
       }
-    }
 
-    if (displayBubble !== 'none') {
-      drawSpeechBubble(ctx, mx, my - 58 + hopY, displayBubble, displayText);
-    }
-
-    // Solid RPG nameplate beneath partner
-    const labelY = partner.actionDuration > 0 && partner.activity !== 'petting' ? my + 24 : my + 12;
-    drawSolidNameplate(ctx, mx, labelY, partner.name);
-
-    // Foreground south fence & optional gate flower arch
-    drawHorizontalFence(ctx, 20, CANVAS_WIDTH - 20, 360, 280, 360);
-    if (placedDecorations.includes('arch')) {
-      const archDef = DECORATION_MAP.arch;
-      drawRanchDecoration(ctx, 'arch', archDef.x, archDef.y, decoAnimTick);
-    }
-
-    // Particles
-    for (const pt of particles) {
-      const px = Math.round(pt.x * RENDER_SCALE);
-      const py = Math.round(pt.y * RENDER_SCALE);
-      if (pt.kind === 'zzz') {
-        drawSleepBadge(ctx, px, py, 'z');
-      } else if (pt.kind === 'heart') {
-        const heart = PIXEL_ICONS.heart;
-        drawPixelSprite(ctx, heart.grid, heart.palette, px - 6, py - 6, 2, false);
-      } else if (pt.kind === 'bubble') {
-        const soap = PIXEL_ICONS.soap;
-        drawPixelSprite(ctx, soap.grid, soap.palette, px - 6, py - 6, 2, false);
-      } else {
-        const sz = Math.max(4, pt.size * RENDER_SCALE);
-        ctx.fillStyle = '#1f1b14';
-        ctx.fillRect(px - 1, py - 1, sz + 2, sz + 2);
-        ctx.fillStyle = pt.color;
-        ctx.fillRect(px, py, sz, sz);
+      if (partner.activity === 'resting') {
+        const zY = my - 44 - (partner.animFrame === 1 ? 6 : 0);
+        const zX = mx + 26 + (partner.animFrame === 1 ? 4 : 0);
+        drawSleepBadge(ctx, zX, zY, partner.animFrame === 1 ? 'Z' : 'z');
       }
-    }
 
-    // Floating feedback toasts
-    for (const ft of floatingTexts) {
-      drawFloatingToast(
-        ctx,
-        Math.round(ft.x * RENDER_SCALE),
-        Math.round(ft.y * RENDER_SCALE),
-        ft.text,
-        ft.color
-      );
-    }
-  }, [partner, homePartners, placedDecorations, floatingTexts, particles]);
+      if (partner.actionDuration > 0 && partner.activity !== 'petting') {
+        const pct = Math.max(0, Math.min(1, partner.actionProgress / partner.actionDuration));
+        const barW = 54;
+        const barX = mx - barW / 2;
+        const barY = my + 10;
+        ctx.fillStyle = '#1b1712';
+        ctx.fillRect(barX - 2, barY - 2, barW + 4, 10);
+        ctx.fillStyle = '#3d372e';
+        ctx.fillRect(barX, barY, barW, 6);
+        ctx.fillStyle =
+          partner.activity === 'training'
+            ? '#f5cb4d'
+            : partner.activity === 'eating'
+              ? '#ed8152'
+              : partner.activity === 'playing'
+                ? '#ff96c5'
+                : partner.activity === 'washing'
+                  ? '#7ce0ff'
+                  : '#79d698';
+        ctx.fillRect(barX, barY, Math.round(barW * pct), 6);
+      }
 
-  const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const clickX = ((e.clientX - rect.left) / rect.width) * RANCH_WIDTH;
-    const clickY = ((e.clientY - rect.top) / rect.height) * RANCH_HEIGHT;
+      // Speech bubble (isolated inside Canvas, zero React re-renders)
+      let displayBubble: BubbleIconType = partner.bubble;
+      let displayText = partner.bubbleText;
+      if (displayBubble === 'none') {
+        if (partner.isSick) {
+          displayBubble = 'sick';
+          displayText = 'うぅ…だるいよ…';
+        } else if (partner.hunger <= 35) {
+          displayBubble = 'hungry';
+          displayText = 'おなかすいたな…';
+        } else if (partner.cleanliness <= 35) {
+          displayBubble = 'dirty';
+          displayText = 'ちょっと汚れたかも';
+        } else if (partner.fatigue >= 68) {
+          displayBubble = 'tired';
+          displayText = 'すこし休みたいな…';
+        } else if (partner.mood <= 36) {
+          displayBubble = 'gloomy';
+          displayText = '遊んでほしいな…';
+        }
+      }
 
-    const dx = clickX - partner.x;
-    const dy = clickY - (partner.y - 12);
-    const hitPartner = Math.abs(dx) <= 28 && Math.abs(dy) <= 28;
-    onTapRanch(clickX, clickY, hitPartner);
-  };
+      if (displayBubble !== 'none') {
+        drawSpeechBubble(ctx, mx, my - 58 + hopY, displayBubble, displayText);
+      }
+
+      const labelY = partner.actionDuration > 0 && partner.activity !== 'petting' ? my + 24 : my + 12;
+      drawSolidNameplate(ctx, mx, labelY, partner.name);
+
+      // Cached foreground south fence & optional gate flower arch
+      ctx.drawImage(getSouthFenceCanvas(), 0, 0);
+      if (curDecos.includes('arch')) {
+        const archDef = DECORATION_MAP.arch;
+        drawRanchDecoration(ctx, 'arch', archDef.x, archDef.y, decoAnimTick);
+      }
+
+      for (const pt of particles) {
+        const px = Math.round(pt.x * RENDER_SCALE);
+        const py = Math.round(pt.y * RENDER_SCALE);
+        if (pt.kind === 'zzz') {
+          drawSleepBadge(ctx, px, py, 'z');
+        } else if (pt.kind === 'heart') {
+          const heart = PIXEL_ICONS.heart;
+          drawPixelSprite(ctx, heart.grid, heart.palette, px - 6, py - 6, 2, false);
+        } else if (pt.kind === 'bubble') {
+          const soap = PIXEL_ICONS.soap;
+          drawPixelSprite(ctx, soap.grid, soap.palette, px - 6, py - 6, 2, false);
+        } else {
+          const sz = Math.max(4, pt.size * RENDER_SCALE);
+          ctx.fillStyle = '#1f1b14';
+          ctx.fillRect(px - 1, py - 1, sz + 2, sz + 2);
+          ctx.fillStyle = pt.color;
+          ctx.fillRect(px, py, sz, sz);
+        }
+      }
+
+      for (const ft of floatingTexts) {
+        drawFloatingToast(
+          ctx,
+          Math.round(ft.x * RENDER_SCALE),
+          Math.round(ft.y * RENDER_SCALE),
+          ft.text,
+          ft.color
+        );
+      }
+    },
+    [liveSimRef]
+  );
+
+  useEffect(() => {
+    drawFnRef.current = drawFrame;
+    drawFrame(performance.now());
+    return () => {
+      if (drawFnRef.current === drawFrame) {
+        drawFnRef.current = null;
+      }
+    };
+  }, [drawFnRef, drawFrame]);
+
+  useEffect(() => {
+    drawFrame(performance.now());
+  }, [homePartners, placedDecorations, drawFrame]);
+
+  const handlePointerDown = useCallback(
+    (e: PointerEvent<HTMLCanvasElement>) => {
+      const canvas = canvasRef.current;
+      const sim = liveSimRef.current;
+      if (!canvas || !sim) return;
+      const rect = canvas.getBoundingClientRect();
+      const clickX = ((e.clientX - rect.left) / rect.width) * RANCH_WIDTH;
+      const clickY = ((e.clientY - rect.top) / rect.height) * RANCH_HEIGHT;
+
+      const dx = clickX - sim.partner.x;
+      const dy = clickY - (sim.partner.y - 12);
+      const hitPartner = Math.abs(dx) <= 28 && Math.abs(dy) <= 28;
+      onTapRanch(clickX, clickY, hitPartner);
+    },
+    [liveSimRef, onTapRanch]
+  );
 
   return (
     <div className="rpg-window p-1 select-none flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -788,4 +857,4 @@ export function RanchCanvas({
       </div>
     </div>
   );
-}
+});

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   DEFAULT_STATS_COUNTERS,
   evaluateUnlockedAchievements,
@@ -11,7 +19,6 @@ import {
   RANCH_DECORATIONS,
 } from './data/customization';
 import {
-  BOND_DISPLAY_CAP,
   DAY_DURATION_SECONDS,
   DEFAULT_EQUIPMENT,
   DEFAULT_RIVAL_STATE,
@@ -48,14 +55,12 @@ import type {
   DecorationId,
   EquipmentLevels,
   FeedId,
-  FloatingText,
   GameSpeed,
   GlobalStatsCounters,
   Partner,
   PartnerFormId,
   PendingGrowthEvent,
   PlayId,
-  RanchParticle,
   RivalState,
   SaveGamePayload,
   ScreenMode,
@@ -93,47 +98,79 @@ import {
   resetOnboardingSeen,
   saveGame,
 } from './utils/storage';
-import { AchievementsModal } from './components/AchievementsModal';
-import { AlbumModal } from './components/AlbumModal';
-import { EggHatchScreen } from './components/EggHatchScreen';
-import { EvolutionModal } from './components/EvolutionModal';
-import { GrandChampionModal } from './components/GrandChampionModal';
-import { GrowthEventModal } from './components/GrowthEventModal';
-import { HomeModal } from './components/HomeModal';
-import { LadderModal } from './components/LadderModal';
-import { MonsterDetailPanel } from './components/MonsterDetailPanel';
-import { OnboardingModal } from './components/OnboardingModal';
-import { PixelIconCanvas } from './components/PixelSpriteCanvas';
+import { RanchCanvas, type LiveRanchSimState } from './components/RanchCanvas';
 import {
-  CareSheetModal,
-  FeedSheetModal,
-  PlaySheetModal,
-  TrainSheetModal,
-} from './components/RanchActionSheets';
-import { RanchCanvas } from './components/RanchCanvas';
-import { SettingsModal } from './components/SettingsModal';
-import { ShopModal } from './components/ShopModal';
+  ActionDeckGrid,
+  GuideAndForecastBar,
+  PartnerSummaryStrip,
+  QuickNavStrip,
+  StateMetricsBar,
+  TopStatusBar,
+  type GuideTarget,
+} from './components/RanchHud';
 import { StartScreen } from './components/StartScreen';
-import { TournamentModal } from './components/TournamentModal';
-import { WalkModal } from './components/WalkModal';
 
-function formatCountdown(seconds: number): string {
-  const s = Math.max(0, Math.ceil(seconds));
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${m}:${String(rem).padStart(2, '0')}`;
-}
+// Lazy-load secondary screens and all modals so they only load and mount when opened.
+const EggHatchScreen = lazy(() =>
+  import('./components/EggHatchScreen').then((m) => ({ default: m.EggHatchScreen }))
+);
+const FeedSheetModal = lazy(() =>
+  import('./components/RanchActionSheets').then((m) => ({ default: m.FeedSheetModal }))
+);
+const TrainSheetModal = lazy(() =>
+  import('./components/RanchActionSheets').then((m) => ({ default: m.TrainSheetModal }))
+);
+const PlaySheetModal = lazy(() =>
+  import('./components/RanchActionSheets').then((m) => ({ default: m.PlaySheetModal }))
+);
+const CareSheetModal = lazy(() =>
+  import('./components/RanchActionSheets').then((m) => ({ default: m.CareSheetModal }))
+);
+const EvolutionModal = lazy(() =>
+  import('./components/EvolutionModal').then((m) => ({ default: m.EvolutionModal }))
+);
+const LadderModal = lazy(() =>
+  import('./components/LadderModal').then((m) => ({ default: m.LadderModal }))
+);
+const HomeModal = lazy(() =>
+  import('./components/HomeModal').then((m) => ({ default: m.HomeModal }))
+);
+const AlbumModal = lazy(() =>
+  import('./components/AlbumModal').then((m) => ({ default: m.AlbumModal }))
+);
+const AchievementsModal = lazy(() =>
+  import('./components/AchievementsModal').then((m) => ({ default: m.AchievementsModal }))
+);
+const ShopModal = lazy(() =>
+  import('./components/ShopModal').then((m) => ({ default: m.ShopModal }))
+);
+const WalkModal = lazy(() =>
+  import('./components/WalkModal').then((m) => ({ default: m.WalkModal }))
+);
+const MonsterDetailPanel = lazy(() =>
+  import('./components/MonsterDetailPanel').then((m) => ({ default: m.MonsterDetailPanel }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const GrowthEventModal = lazy(() =>
+  import('./components/GrowthEventModal').then((m) => ({ default: m.GrowthEventModal }))
+);
+const GrandChampionModal = lazy(() =>
+  import('./components/GrandChampionModal').then((m) => ({ default: m.GrandChampionModal }))
+);
+const OnboardingModal = lazy(() =>
+  import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
+const TournamentModal = lazy(() =>
+  import('./components/TournamentModal').then((m) => ({ default: m.TournamentModal }))
+);
 
-type GuideTarget =
-  | 'feed'
-  | 'train'
-  | 'play'
-  | 'pet'
-  | 'care'
-  | 'rest'
-  | 'evolution'
-  | 'tournament'
-  | 'none';
+// ~25fps pixel-art canvas cadence (40ms) and >=1000ms passive React UI sync threshold
+const CANVAS_FRAME_MS = 40;
+const PASSIVE_UI_SYNC_MS = 1000;
+const SAVE_DEBOUNCE_MS = 500;
+const AUTOSAVE_INTERVAL_SEC = 15;
 
 interface GuideRecommendation {
   text: string;
@@ -143,7 +180,7 @@ interface GuideRecommendation {
 
 function getGuideRecommendation(
   partner: Partner,
-  seasonTimeLeft: number,
+  countdownSec: number,
   currentDay: number,
   nextTourName: string
 ): GuideRecommendation {
@@ -155,8 +192,7 @@ function getGuideRecommendation(
     };
   }
 
-  const busy = isPartnerBusy(partner);
-  if (busy) {
+  if (isPartnerBusy(partner)) {
     const labelMap: Record<Partner['activity'], string> = {
       idle: 'のんびり',
       walking: 'おさんぽ',
@@ -183,7 +219,7 @@ function getGuideRecommendation(
     };
   }
 
-  if (seasonTimeLeft <= 30) {
+  if (countdownSec <= 30) {
     return {
       text: `もうすぐ「${nextTourName}」！タップして出場しよう`,
       target: 'tournament',
@@ -257,12 +293,11 @@ export function App() {
   const [hatchMode, setHatchMode] = useState<'fresh' | 'additional'>('fresh');
   const [titleImportOpen, setTitleImportOpen] = useState(false);
 
-  // Core game state
+  // Core game state (synced to React only when displayed integer/discrete values change)
   const [partner, setPartner] = useState<Partner | null>(null);
   const [season, setSeason] = useState(1);
   const [day, setDay] = useState(1);
-  const [dayProgress, setDayProgress] = useState(0);
-  const [seasonTimeLeft, setSeasonTimeLeft] = useState(SEASON_DURATION_SECONDS);
+  const [countdownSec, setCountdownSec] = useState<number>(SEASON_DURATION_SECONDS);
   const [coins, setCoins] = useState(INITIAL_COINS);
   const [speed, setSpeed] = useState<GameSpeed>(1);
   const [muted, setMuted] = useState<boolean>(() => savedSnapshot?.muted ?? false);
@@ -293,20 +328,46 @@ export function App() {
   const [legendBestStreak, setLegendBestStreak] = useState(0);
   const [walkBestDepth, setWalkBestDepth] = useState(0);
 
-  // Transient states
+  // Transient UI-only states
   const [walkSession, setWalkSession] = useState<WalkSessionState | null>(null);
-  const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
-  const [particles, setParticles] = useState<RanchParticle[]>([]);
   const [resumeNotice, setResumeNotice] = useState<string | null>(null);
   const [achievementToast, setAchievementToast] = useState<string | null>(null);
+
+  // Mutable live simulation refs (walking, bubbles, particles, floating texts, sub-second clock)
+  const liveSimRef = useRef<LiveRanchSimState | null>(null);
+  const ranchDrawRef = useRef<((nowMs: number) => void) | null>(null);
+  const liveClockRef = useRef({
+    day: 1,
+    dayProgress: 0,
+    seasonTimeLeft: SEASON_DURATION_SECONDS,
+  });
+
+  // Tracks last synced React UI integers to gate passive React re-renders to >= 1000ms & actual changes
+  const uiSyncRef = useRef({
+    lastPassiveSyncMs: 0,
+    countdownSec: SEASON_DURATION_SECONDS,
+    day: 1,
+    hunger: 82,
+    mood: 85,
+    clean: 95,
+    fatigue: 5,
+    bond: 10,
+    activity: 'idle' as Partner['activity'],
+    isSick: false,
+    evoReady: false,
+    intervention: false,
+  });
+
+  // Save scheduler refs (500ms trailing debounce for routine changes vs immediate for critical events)
+  const saveTimerRef = useRef<number | null>(null);
+  const pendingSaveOverridesRef = useRef<Partial<SaveGamePayload> | null>(null);
 
   const stateRef = useRef({
     screen,
     partner,
     season,
     day,
-    dayProgress,
-    seasonTimeLeft,
+    countdownSec,
     coins,
     speed,
     muted,
@@ -340,8 +401,7 @@ export function App() {
     partner,
     season,
     day,
-    dayProgress,
-    seasonTimeLeft,
+    countdownSec,
     coins,
     speed,
     muted,
@@ -381,10 +441,55 @@ export function App() {
     }, 4400);
   }, []);
 
+  const syncUiMarkers = useCallback((p: Partner, curDay: number, curSeasonLeft: number) => {
+    uiSyncRef.current = {
+      lastPassiveSyncMs: performance.now(),
+      countdownSec: Math.max(0, Math.ceil(curSeasonLeft)),
+      day: curDay,
+      hunger: Math.round(p.hunger),
+      mood: Math.round(p.mood),
+      clean: Math.round(p.cleanliness),
+      fatigue: Math.round(p.fatigue),
+      bond: Math.round(p.bond),
+      activity: p.activity,
+      isSick: p.isSick,
+      evoReady: canEvolveNow(p),
+      intervention: Boolean(
+        p.activity === 'training' &&
+          p.trainingIntervention?.active &&
+          !p.trainingIntervention.resolved
+      ),
+    };
+  }, []);
+
+  // Updates both the live Canvas simulation ref and React partner state synchronously for discrete actions
+  const commitPartnerUpdate = useCallback(
+    (nextPartner: Partner) => {
+      if (liveSimRef.current) {
+        liveSimRef.current.partner = nextPartner;
+      } else {
+        liveSimRef.current = {
+          partner: nextPartner,
+          floatingTexts: [],
+          particles: [],
+        };
+      }
+      setPartner(nextPartner);
+      syncUiMarkers(
+        nextPartner,
+        liveClockRef.current.day,
+        liveClockRef.current.seasonTimeLeft
+      );
+      ranchDrawRef.current?.(performance.now());
+    },
+    [syncUiMarkers]
+  );
+
   const buildPayload = useCallback(
     (overrides?: Partial<SaveGamePayload>): SaveGamePayload | null => {
       const s = stateRef.current;
-      const targetPartner = overrides?.partner ?? s.partner;
+      const livePartner = liveSimRef.current?.partner ?? s.partner;
+      const targetPartner = overrides?.partner ?? livePartner;
       if (!targetPartner) return null;
 
       const resolvedOverlay =
@@ -396,9 +501,9 @@ export function App() {
         app: 'kizuna',
         savedAt: Date.now(),
         season: overrides?.season ?? s.season,
-        day: overrides?.day ?? s.day,
-        dayProgress: overrides?.dayProgress ?? s.dayProgress,
-        seasonTimeLeft: overrides?.seasonTimeLeft ?? s.seasonTimeLeft,
+        day: overrides?.day ?? liveClockRef.current.day,
+        dayProgress: overrides?.dayProgress ?? liveClockRef.current.dayProgress,
+        seasonTimeLeft: overrides?.seasonTimeLeft ?? liveClockRef.current.seasonTimeLeft,
         coins: overrides?.coins ?? s.coins,
         speed: overrides?.speed ?? s.speed,
         muted: overrides?.muted ?? s.muted,
@@ -443,12 +548,11 @@ export function App() {
     []
   );
 
-  const persistNow = useCallback(
-    (overrides?: Partial<SaveGamePayload>) => {
+  const performSave = useCallback(
+    (overrides?: Partial<SaveGamePayload>, syncTitleSnapshot = false) => {
       const payload = buildPayload(overrides);
       if (!payload) return;
 
-      // Always evaluate achievements cleanly on state changes
       const evalRes = evaluateUnlockedAchievements(
         {
           partner: payload.partner,
@@ -485,60 +589,121 @@ export function App() {
       }
 
       saveGame(finalPayload);
-      setSavedSnapshot(finalPayload);
+      if (syncTitleSnapshot) {
+        setSavedSnapshot(finalPayload);
+      }
     },
     [buildPayload, showAchToast]
   );
 
-  const hydrateFromSave = useCallback((payload: SaveGamePayload) => {
-    setPartner(payload.partner);
-    setSeason(payload.season);
-    setDay(payload.day);
-    setDayProgress(payload.dayProgress);
-    setSeasonTimeLeft(payload.seasonTimeLeft);
-    setCoins(payload.coins);
-    setSpeed(payload.speed);
-    setMuted(payload.muted);
-    retroSfx.muted = payload.muted;
-    setEquipment(payload.equipment);
-    setLadderProgress(payload.ladderProgress);
-    setIsGrandChampion(payload.isGrandChampion);
-    setChampionClearedAt(payload.championClearedAt);
-    setChampionTitle(payload.championTitle);
-    setRival(payload.rival);
-    setActiveBattle(payload.activeBattle);
-    setPendingGrowthEvent(payload.pendingGrowthEvent);
-    setPendingChampionClear(payload.pendingChampionClear);
-    setActiveOverlay(
-      payload.activeOverlay && payload.activeOverlay !== 'walk'
-        ? payload.activeOverlay
-        : 'none'
-    );
+  // Critical events (evolution, tournament result, archive/swap, hatch, tab hide): save immediately
+  const saveImmediate = useCallback(
+    (overrides?: Partial<SaveGamePayload>, syncTitleSnapshot = false) => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      const merged = pendingSaveOverridesRef.current
+        ? { ...pendingSaveOverridesRef.current, ...overrides }
+        : overrides;
+      pendingSaveOverridesRef.current = null;
+      performSave(merged, syncTitleSnapshot);
+    },
+    [performSave]
+  );
 
-    setHomePartners(payload.homePartners ?? []);
-    setDiscoveredForms(payload.discoveredForms ?? ['baby']);
-    setUnlockedAchievements(payload.unlockedAchievements ?? []);
-    setFeaturedAchievements(payload.featuredAchievements ?? []);
-    setStatsCounters(payload.statsCounters ?? { ...DEFAULT_STATS_COUNTERS });
-    setOwnedDecorations(payload.ownedDecorations ?? []);
-    setPlacedDecorations(payload.placedDecorations ?? []);
-    setOwnedAccessories(payload.ownedAccessories ?? []);
-    setLegendCurrentStreak(payload.legendCurrentStreak ?? 0);
-    setLegendBestStreak(payload.legendBestStreak ?? 0);
-    setWalkBestDepth(payload.walkBestDepth ?? 0);
-    setWalkSession(null);
+  // Routine state changes: debounce/coalesce writes to 500ms
+  const scheduleSave = useCallback(
+    (overrides?: Partial<SaveGamePayload>) => {
+      if (overrides) {
+        pendingSaveOverridesRef.current = {
+          ...(pendingSaveOverridesRef.current ?? {}),
+          ...overrides,
+        };
+      }
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null;
+        const merged = pendingSaveOverridesRef.current ?? undefined;
+        pendingSaveOverridesRef.current = null;
+        performSave(merged, false);
+      }, SAVE_DEBOUNCE_MS);
+    },
+    [performSave]
+  );
 
-    setFloatingTexts([]);
-    setParticles([]);
-    setShowOnboarding(false);
-    setScreen('RANCH');
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
   }, []);
+
+  const hydrateFromSave = useCallback(
+    (payload: SaveGamePayload) => {
+      liveSimRef.current = {
+        partner: payload.partner,
+        floatingTexts: [],
+        particles: [],
+      };
+      liveClockRef.current = {
+        day: payload.day,
+        dayProgress: payload.dayProgress,
+        seasonTimeLeft: payload.seasonTimeLeft,
+      };
+      syncUiMarkers(payload.partner, payload.day, payload.seasonTimeLeft);
+
+      setPartner(payload.partner);
+      setSeason(payload.season);
+      setDay(payload.day);
+      setCountdownSec(Math.max(0, Math.ceil(payload.seasonTimeLeft)));
+      setCoins(payload.coins);
+      setSpeed(payload.speed);
+      setMuted(payload.muted);
+      retroSfx.muted = payload.muted;
+      setEquipment(payload.equipment);
+      setLadderProgress(payload.ladderProgress);
+      setIsGrandChampion(payload.isGrandChampion);
+      setChampionClearedAt(payload.championClearedAt);
+      setChampionTitle(payload.championTitle);
+      setRival(payload.rival);
+      setActiveBattle(payload.activeBattle);
+      setPendingGrowthEvent(payload.pendingGrowthEvent);
+      setPendingChampionClear(payload.pendingChampionClear);
+      setActiveOverlay(
+        payload.activeOverlay && payload.activeOverlay !== 'walk'
+          ? payload.activeOverlay
+          : 'none'
+      );
+
+      setHomePartners(payload.homePartners ?? []);
+      setDiscoveredForms(payload.discoveredForms ?? ['baby']);
+      setUnlockedAchievements(payload.unlockedAchievements ?? []);
+      setFeaturedAchievements(payload.featuredAchievements ?? []);
+      setStatsCounters(payload.statsCounters ?? { ...DEFAULT_STATS_COUNTERS });
+      setOwnedDecorations(payload.ownedDecorations ?? []);
+      setPlacedDecorations(payload.placedDecorations ?? []);
+      setOwnedAccessories(payload.ownedAccessories ?? []);
+      setLegendCurrentStreak(payload.legendCurrentStreak ?? 0);
+      setLegendBestStreak(payload.legendBestStreak ?? 0);
+      setWalkBestDepth(payload.walkBestDepth ?? 0);
+      setWalkSession(null);
+
+      setShowOnboarding(false);
+      setScreen('RANCH');
+    },
+    [syncUiMarkers]
+  );
 
   // Offline / background tab time catch-up (never jumps to title, floor 20 protection)
   const applyElapsedOfflineTime = useCallback(
     (elapsedRealSeconds: number) => {
       const s = stateRef.current;
-      if (s.screen !== 'RANCH' || !s.partner) return;
+      const sim = liveSimRef.current;
+      if (s.screen !== 'RANCH' || !sim) return;
       if (
         s.activeBattle ||
         s.pendingGrowthEvent ||
@@ -553,11 +718,11 @@ export function App() {
       const totalGameSeconds = Math.min(1200, elapsedRealSeconds * s.speed);
       const stepSize = 2.0;
       let remaining = totalGameSeconds;
-      let p = s.partner;
+      let p = sim.partner;
       const curSeason = s.season;
-      let curDay = s.day;
-      let curDayProg = s.dayProgress;
-      let curSeasonLeft = s.seasonTimeLeft;
+      let curDay = liveClockRef.current.day;
+      let curDayProg = liveClockRef.current.dayProgress;
+      let curSeasonLeft = liveClockRef.current.seasonTimeLeft;
       let triggeredGrowth: PendingGrowthEvent | null = null;
       const nextDiscovered = new Set<PartnerFormId>(s.discoveredForms);
 
@@ -584,15 +749,24 @@ export function App() {
       }
 
       const discArr = Array.from(nextDiscovered);
+      liveClockRef.current = {
+        day: curDay,
+        dayProgress: curDayProg,
+        seasonTimeLeft: curSeasonLeft,
+      };
+      sim.partner = p;
+      syncUiMarkers(p, curDay, curSeasonLeft);
+
       setPartner(p);
       setDay(curDay);
-      setDayProgress(curDayProg);
-      setSeasonTimeLeft(curSeasonLeft);
+      setCountdownSec(Math.max(0, Math.ceil(curSeasonLeft)));
       setDiscoveredForms(discArr);
       if (triggeredGrowth) {
         setPendingGrowthEvent(triggeredGrowth);
       }
-      persistNow({
+      ranchDrawRef.current?.(performance.now());
+
+      saveImmediate({
         partner: p,
         day: curDay,
         dayProgress: curDayProg,
@@ -608,7 +782,7 @@ export function App() {
         );
       }, 4200);
     },
-    [persistNow]
+    [saveImmediate, syncUiMarkers]
   );
 
   const hiddenAtRef = useRef<number | null>(null);
@@ -616,7 +790,7 @@ export function App() {
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         hiddenAtRef.current = Date.now();
-        persistNow();
+        saveImmediate();
       } else if (document.visibilityState === 'visible') {
         if (hiddenAtRef.current !== null) {
           const elapsedSec = (Date.now() - hiddenAtRef.current) / 1000;
@@ -627,7 +801,7 @@ export function App() {
     };
 
     const onPageHide = () => {
-      persistNow();
+      saveImmediate();
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -636,28 +810,28 @@ export function App() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [applyElapsedOfflineTime, persistNow]);
+  }, [applyElapsedOfflineTime, saveImmediate]);
 
-  useEffect(() => {
-    if (screen !== 'RANCH') return;
-    const id = window.setInterval(() => {
-      persistNow();
-    }, 15000);
-    return () => window.clearInterval(id);
-  }, [screen, persistNow]);
-
-  // Main real-time simulation loop
+  // SINGLE unified requestAnimationFrame loop (~25fps canvas cadence + >=1s gated React UI sync + 15s autosave)
   useEffect(() => {
     if (screen !== 'RANCH') return;
 
-    let lastTime = performance.now();
-    const id = window.setInterval(() => {
-      const now = performance.now();
-      const realDt = Math.min(0.25, Math.max(0.02, (now - lastTime) / 1000));
-      lastTime = now;
+    let rafId = 0;
+    let lastFrameMs = performance.now();
+    let autosaveAccumSec = 0;
+
+    const loop = (now: number) => {
+      rafId = window.requestAnimationFrame(loop);
+
+      const elapsedMs = now - lastFrameMs;
+      if (elapsedMs < CANVAS_FRAME_MS) return;
+      lastFrameMs = now;
 
       const s = stateRef.current;
-      if (!s.partner) return;
+      const sim = liveSimRef.current;
+      if (!sim) return;
+
+      // Pause simulation & skip canvas draws while blocking full-screen modals are open
       if (
         s.activeBattle ||
         s.pendingGrowthEvent ||
@@ -668,27 +842,26 @@ export function App() {
         return;
       }
 
+      const realDt = Math.min(0.25, Math.max(0.016, elapsedMs / 1000));
       const dt = realDt * s.speed;
 
-      let nextDay = s.day;
-      let nextDayProg = s.dayProgress + dt;
-      while (nextDayProg >= DAY_DURATION_SECONDS) {
-        nextDayProg -= DAY_DURATION_SECONDS;
-        nextDay += 1;
+      const clock = liveClockRef.current;
+      clock.dayProgress += dt;
+      while (clock.dayProgress >= DAY_DURATION_SECONDS) {
+        clock.dayProgress -= DAY_DURATION_SECONDS;
+        clock.day += 1;
       }
-
-      const nextSeasonLeft = Math.max(0, s.seasonTimeLeft - dt);
+      clock.seasonTimeLeft = Math.max(0, clock.seasonTimeLeft - dt);
 
       const tick = stepPartnerTick(
-        s.partner,
+        sim.partner,
         dt,
         s.equipment,
         s.season,
-        nextDay,
+        clock.day,
         false
       );
 
-      // Gentle cosmetic mood perk when decorations are placed in the ranch (no combat effect)
       let tickedPartner = tick.partner;
       if (s.placedDecorations.length > 0 && tickedPartner.mood < 100) {
         const decoMoodLift = Math.min(0.18, s.placedDecorations.length * 0.03) * dt;
@@ -698,122 +871,234 @@ export function App() {
         };
       }
 
-      setPartner(tickedPartner);
-      setDay(nextDay);
-      setDayProgress(nextDayProg);
-      setSeasonTimeLeft(nextSeasonLeft);
+      sim.partner = tickedPartner;
 
+      // Update floating toasts & particles strictly inside liveSimRef (zero React re-renders!)
       if (tick.floatingTexts.length > 0) {
-        setFloatingTexts((prev) => [...prev.slice(-6), ...tick.floatingTexts]);
+        sim.floatingTexts = [...sim.floatingTexts.slice(-6), ...tick.floatingTexts];
       }
       if (tick.particles.length > 0) {
-        setParticles((prev) => [...prev.slice(-24), ...tick.particles]);
+        sim.particles = [...sim.particles.slice(-24), ...tick.particles];
+      }
+      if (sim.floatingTexts.length > 0) {
+        const nextFts = [];
+        for (const ft of sim.floatingTexts) {
+          const nextLife = ft.life + realDt;
+          if (nextLife < ft.maxLife) {
+            nextFts.push({ ...ft, y: ft.y - realDt * 14, life: nextLife });
+          }
+        }
+        sim.floatingTexts = nextFts;
+      }
+      if (sim.particles.length > 0) {
+        const nextPts = [];
+        for (const pt of sim.particles) {
+          const nextLife = pt.life + realDt;
+          if (nextLife < pt.maxLife) {
+            nextPts.push({
+              ...pt,
+              x: pt.x + pt.vx * realDt,
+              y: pt.y + pt.vy * realDt,
+              life: nextLife,
+            });
+          }
+        }
+        sim.particles = nextPts;
       }
 
-      setFloatingTexts((prev) =>
-        prev
-          .map((ft) => ({ ...ft, y: ft.y - realDt * 14, life: ft.life + realDt }))
-          .filter((ft) => ft.life < ft.maxLife)
+      // Draw directly to the canvas at ~25fps without touching React
+      ranchDrawRef.current?.(now);
+
+      // Periodic autosave inside the same unified loop (no second setInterval)
+      autosaveAccumSec += realDt;
+      if (autosaveAccumSec >= AUTOSAVE_INTERVAL_SEC) {
+        autosaveAccumSec = 0;
+        scheduleSave();
+      }
+
+      // Handle discrete game events immediately
+      const countdownInt = Math.max(0, Math.ceil(clock.seasonTimeLeft));
+      const hungerInt = Math.round(tickedPartner.hunger);
+      const moodInt = Math.round(tickedPartner.mood);
+      const cleanInt = Math.round(tickedPartner.cleanliness);
+      const fatigueInt = Math.round(tickedPartner.fatigue);
+      const bondInt = Math.round(tickedPartner.bond);
+      const evoReadyNow = canEvolveNow(tickedPartner);
+      const interventionNow = Boolean(
+        tickedPartner.activity === 'training' &&
+          tickedPartner.trainingIntervention?.active &&
+          !tickedPartner.trainingIntervention.resolved
       );
-      setParticles((prev) =>
-        prev
-          .map((pt) => ({
-            ...pt,
-            x: pt.x + pt.vx * realDt,
-            y: pt.y + pt.vy * realDt,
-            life: pt.life + realDt,
-          }))
-          .filter((pt) => pt.life < pt.maxLife)
-      );
 
-      if (tick.completedAction) {
-        if (tick.completedAction === 'training') retroSfx.trainDone();
-        else if (tick.completedAction === 'eating') retroSfx.feed();
-        else if (tick.completedAction === 'washing') retroSfx.wash();
-        else if (tick.completedAction === 'curing') retroSfx.cure();
-        else if (tick.completedAction === 'playing') retroSfx.pet();
-        else if (tick.completedAction === 'resting') retroSfx.select();
+      const ui = uiSyncRef.current;
+      const discreteChanged =
+        Boolean(tick.completedAction) ||
+        Boolean(tick.growthEvent) ||
+        tick.interventionTriggered ||
+        clock.seasonTimeLeft <= 0 ||
+        tickedPartner.activity !== ui.activity ||
+        tickedPartner.isSick !== ui.isSick ||
+        evoReadyNow !== ui.evoReady ||
+        interventionNow !== ui.intervention;
 
-        let nextCounters = s.statsCounters;
-        if (tick.completedFavFeed) {
-          nextCounters = {
-            ...nextCounters,
-            totalFavFeeds: nextCounters.totalFavFeeds + 1,
+      if (discreteChanged) {
+        ui.lastPassiveSyncMs = now;
+        ui.countdownSec = countdownInt;
+        ui.day = clock.day;
+        ui.hunger = hungerInt;
+        ui.mood = moodInt;
+        ui.clean = cleanInt;
+        ui.fatigue = fatigueInt;
+        ui.bond = bondInt;
+        ui.activity = tickedPartner.activity;
+        ui.isSick = tickedPartner.isSick;
+        ui.evoReady = evoReadyNow;
+        ui.intervention = interventionNow;
+
+        setPartner(tickedPartner);
+        if (clock.day !== s.day) setDay(clock.day);
+        if (countdownInt !== s.countdownSec) setCountdownSec(countdownInt);
+
+        if (tick.completedAction) {
+          if (tick.completedAction === 'training') retroSfx.trainDone();
+          else if (tick.completedAction === 'eating') retroSfx.feed();
+          else if (tick.completedAction === 'washing') retroSfx.wash();
+          else if (tick.completedAction === 'curing') retroSfx.cure();
+          else if (tick.completedAction === 'playing') retroSfx.pet();
+          else if (tick.completedAction === 'resting') retroSfx.select();
+
+          let nextCounters = s.statsCounters;
+          if (tick.completedFavFeed) {
+            nextCounters = {
+              ...nextCounters,
+              totalFavFeeds: nextCounters.totalFavFeeds + 1,
+            };
+            setStatsCounters(nextCounters);
+          }
+          if (tick.completedAction === 'curing') {
+            nextCounters = {
+              ...nextCounters,
+              totalCures: nextCounters.totalCures + 1,
+            };
+            setStatsCounters(nextCounters);
+          }
+
+          const nextDisc = s.discoveredForms.includes(tickedPartner.formId)
+            ? s.discoveredForms
+            : [...s.discoveredForms, tickedPartner.formId];
+          if (nextDisc !== s.discoveredForms) {
+            setDiscoveredForms(nextDisc);
+          }
+
+          const saveOverrides: Partial<SaveGamePayload> = {
+            partner: tickedPartner,
+            day: clock.day,
+            dayProgress: clock.dayProgress,
+            seasonTimeLeft: clock.seasonTimeLeft,
+            statsCounters: nextCounters,
+            discoveredForms: nextDisc,
+            pendingGrowthEvent: tick.growthEvent ?? s.pendingGrowthEvent,
           };
-          setStatsCounters(nextCounters);
-        }
-        if (tick.completedAction === 'curing') {
-          nextCounters = {
-            ...nextCounters,
-            totalCures: nextCounters.totalCures + 1,
-          };
-          setStatsCounters(nextCounters);
+          if (tick.growthEvent) {
+            saveImmediate(saveOverrides);
+          } else {
+            scheduleSave(saveOverrides);
+          }
         }
 
-        const nextDisc = s.discoveredForms.includes(tickedPartner.formId)
-          ? s.discoveredForms
-          : [...s.discoveredForms, tickedPartner.formId];
-        if (nextDisc !== s.discoveredForms) {
-          setDiscoveredForms(nextDisc);
+        if (tick.growthEvent) {
+          retroSfx.growthUp();
+          setPendingGrowthEvent(tick.growthEvent);
+          setActiveOverlay('none');
         }
 
-        persistNow({
-          partner: tickedPartner,
-          day: nextDay,
-          dayProgress: nextDayProg,
-          seasonTimeLeft: nextSeasonLeft,
-          statsCounters: nextCounters,
-          discoveredForms: nextDisc,
-          pendingGrowthEvent: tick.growthEvent ?? s.pendingGrowthEvent,
-        });
+        if (tick.interventionTriggered) {
+          retroSfx.select();
+        }
+
+        if (clock.seasonTimeLeft <= 0 && !tick.growthEvent) {
+          const nextTour = getCurrentLadderTournament(s.ladderProgress);
+          const battle = createBattleState(tickedPartner, nextTour, s.season, s.rival, {
+            mode: 'ladder',
+            homePartners: s.homePartners,
+          });
+          retroSfx.tournamentStart();
+          setActiveBattle(battle);
+          setActiveOverlay('none');
+          saveImmediate({
+            partner: tickedPartner,
+            day: clock.day,
+            dayProgress: clock.dayProgress,
+            seasonTimeLeft: 0,
+            activeBattle: battle,
+            activeOverlay: 'none',
+          });
+        }
+        return;
       }
 
-      if (tick.growthEvent) {
-        retroSfx.growthUp();
-        setPendingGrowthEvent(tick.growthEvent);
-        setActiveOverlay('none');
-      }
+      // Passive React UI sync: NEVER faster than 1000ms, and ONLY updates states whose displayed integer changed!
+      if (now - ui.lastPassiveSyncMs >= PASSIVE_UI_SYNC_MS) {
+        ui.lastPassiveSyncMs = now;
 
-      if (tick.interventionTriggered) {
-        retroSfx.select();
-      }
+        if (countdownInt !== ui.countdownSec) {
+          ui.countdownSec = countdownInt;
+          setCountdownSec(countdownInt);
+        }
+        if (clock.day !== ui.day) {
+          ui.day = clock.day;
+          setDay(clock.day);
+        }
 
-      // Season ended -> Launch 3-command battle for the current ladder tournament!
-      if (nextSeasonLeft <= 0 && !tick.growthEvent) {
-        const nextTour = getCurrentLadderTournament(s.ladderProgress);
-        const battle = createBattleState(tickedPartner, nextTour, s.season, s.rival, {
-          mode: 'ladder',
-          homePartners: s.homePartners,
-        });
-        retroSfx.tournamentStart();
-        setActiveBattle(battle);
-        setActiveOverlay('none');
-        persistNow({
-          partner: tickedPartner,
-          day: nextDay,
-          dayProgress: nextDayProg,
-          seasonTimeLeft: 0,
-          activeBattle: battle,
-          activeOverlay: 'none',
-        });
-      }
-    }, 100);
+        const statsChanged =
+          hungerInt !== ui.hunger ||
+          moodInt !== ui.mood ||
+          cleanInt !== ui.clean ||
+          fatigueInt !== ui.fatigue ||
+          bondInt !== ui.bond;
 
-    return () => window.clearInterval(id);
-  }, [screen, persistNow]);
+        if (statsChanged) {
+          ui.hunger = hungerInt;
+          ui.mood = moodInt;
+          ui.clean = cleanInt;
+          ui.fatigue = fatigueInt;
+          ui.bond = bondInt;
+          setPartner(tickedPartner);
+        }
+      }
+    };
+
+    rafId = window.requestAnimationFrame(loop);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [screen, scheduleSave, saveImmediate]);
+
+  // Helper to open an overlay with the freshest partner snapshot from liveSimRef
+  const openOverlayFresh = useCallback((overlay: ActiveOverlay) => {
+    retroSfx.select();
+    if (liveSimRef.current) {
+      setPartner(liveSimRef.current.partner);
+    }
+    setActiveOverlay(overlay);
+  }, []);
+
+  const closeOverlay = useCallback(() => {
+    setActiveOverlay('none');
+  }, []);
 
   // --- Title & Hatching Handlers ---
 
-  const handleContinue = () => {
-    if (!savedSnapshot) return;
+  const handleContinue = useCallback(() => {
+    const snap = loadGame() ?? savedSnapshot;
+    if (!snap) return;
     retroSfx.select();
-    hydrateFromSave(savedSnapshot);
-  };
+    hydrateFromSave(snap);
+  }, [savedSnapshot, hydrateFromSave]);
 
-  const handleStartNewFromTitle = () => {
+  const handleStartNewFromTitle = useCallback(() => {
     retroSfx.select();
     clearSavedGame();
     resetOnboardingSeen();
+    liveSimRef.current = null;
     setSavedSnapshot(null);
     setPartner(null);
     setHomePartners([]);
@@ -832,479 +1117,630 @@ export function App() {
     setPendingChampionClear(false);
     setHatchMode('fresh');
     setScreen('HATCH');
-  };
+  }, []);
 
-  const handleHatchNextEggFromTitle = () => {
-    if (!savedSnapshot) return;
+  const handleHatchNextEggFromTitle = useCallback(() => {
+    const snap = loadGame() ?? savedSnapshot;
+    if (!snap) return;
     retroSfx.select();
-    hydrateFromSave(savedSnapshot);
+    hydrateFromSave(snap);
     setHatchMode('additional');
     setActiveOverlay('none');
     setScreen('HATCH');
-  };
+  }, [savedSnapshot, hydrateFromSave]);
 
-  const handleHatchComplete = (newPartner: Partner) => {
-    if (hatchMode === 'additional') {
-      let nextHome = homePartners;
-      if (partner) {
-        const outgoing =
-          partner.stage === 'mature'
-            ? archivePartnerForHome(partner, season, day, isGrandChampion)
-            : {
-                ...partner,
-                activity: 'idle' as const,
-                activeFeedId: null,
-                activeTrainStat: null,
-                activePlayId: null,
-                actionProgress: 0,
-                actionDuration: 0,
-                trainingIntervention: null,
-              };
-        nextHome = [outgoing, ...homePartners.filter((hp) => hp.id !== outgoing.id)];
+  const handleHatchComplete = useCallback(
+    (newPartner: Partner) => {
+      const s = stateRef.current;
+      if (hatchMode === 'additional') {
+        let nextHome = s.homePartners;
+        const currentPartner = liveSimRef.current?.partner ?? s.partner;
+        if (currentPartner) {
+          const outgoing =
+            currentPartner.stage === 'mature'
+              ? archivePartnerForHome(
+                  currentPartner,
+                  s.season,
+                  liveClockRef.current.day,
+                  s.isGrandChampion
+                )
+              : {
+                  ...currentPartner,
+                  activity: 'idle' as const,
+                  activeFeedId: null,
+                  activeTrainStat: null,
+                  activePlayId: null,
+                  actionProgress: 0,
+                  actionDuration: 0,
+                  trainingIntervention: null,
+                };
+          nextHome = [outgoing, ...s.homePartners.filter((hp) => hp.id !== outgoing.id)];
+        }
+
+        const nextDisc = s.discoveredForms.includes('baby')
+          ? s.discoveredForms
+          : [...s.discoveredForms, 'baby' as PartnerFormId];
+
+        liveClockRef.current.seasonTimeLeft = SEASON_DURATION_SECONDS;
+        liveSimRef.current = {
+          partner: newPartner,
+          floatingTexts: [],
+          particles: [],
+        };
+        syncUiMarkers(newPartner, liveClockRef.current.day, SEASON_DURATION_SECONDS);
+
+        setHomePartners(nextHome);
+        setPartner(newPartner);
+        setDiscoveredForms(nextDisc);
+        setCountdownSec(SEASON_DURATION_SECONDS);
+        setActiveBattle(null);
+        setPendingGrowthEvent(null);
+        setActiveOverlay('none');
+        setWalkSession(null);
+        setHatchMode('fresh');
+        setScreen('RANCH');
+
+        saveImmediate(
+          {
+            partner: newPartner,
+            homePartners: nextHome,
+            discoveredForms: nextDisc,
+            seasonTimeLeft: SEASON_DURATION_SECONDS,
+            activeBattle: null,
+            pendingGrowthEvent: null,
+            activeOverlay: 'none',
+          },
+          true
+        );
+        return;
       }
 
-      const nextDisc = discoveredForms.includes('baby')
-        ? discoveredForms
-        : [...discoveredForms, 'baby' as PartnerFormId];
-      setHomePartners(nextHome);
+      const freshRival: RivalState = {
+        ...DEFAULT_RIVAL_STATE,
+        latestLetter: DEFAULT_RIVAL_STATE.latestLetter
+          ? { ...DEFAULT_RIVAL_STATE.latestLetter }
+          : null,
+      };
+
+      liveClockRef.current = {
+        day: 1,
+        dayProgress: 0,
+        seasonTimeLeft: SEASON_DURATION_SECONDS,
+      };
+      liveSimRef.current = {
+        partner: newPartner,
+        floatingTexts: [],
+        particles: [],
+      };
+      syncUiMarkers(newPartner, 1, SEASON_DURATION_SECONDS);
+
       setPartner(newPartner);
-      setDiscoveredForms(nextDisc);
-      setSeasonTimeLeft(SEASON_DURATION_SECONDS);
+      setSeason(1);
+      setDay(1);
+      setCountdownSec(SEASON_DURATION_SECONDS);
+      setCoins(INITIAL_COINS);
+      setSpeed(1);
+      setEquipment({ ...DEFAULT_EQUIPMENT });
+      setLadderProgress(0);
+      setIsGrandChampion(false);
+      setChampionClearedAt(null);
+      setChampionTitle(null);
+      setRival(freshRival);
       setActiveBattle(null);
       setPendingGrowthEvent(null);
+      setPendingChampionClear(false);
       setActiveOverlay('none');
+      setHomePartners([]);
+      setDiscoveredForms(['baby']);
+      setUnlockedAchievements([]);
+      setFeaturedAchievements([]);
+      setStatsCounters({ ...DEFAULT_STATS_COUNTERS });
+      setOwnedDecorations([]);
+      setPlacedDecorations([]);
+      setOwnedAccessories([]);
+      setLegendCurrentStreak(0);
+      setLegendBestStreak(0);
+      setWalkBestDepth(0);
       setWalkSession(null);
-      setFloatingTexts([]);
-      setParticles([]);
-      setHatchMode('fresh');
       setScreen('RANCH');
 
-      persistNow({
-        partner: newPartner,
-        homePartners: nextHome,
-        discoveredForms: nextDisc,
+      const freshPayload: SaveGamePayload = {
+        version: 1,
+        app: 'kizuna',
+        savedAt: Date.now(),
+        season: 1,
+        day: 1,
+        dayProgress: 0,
         seasonTimeLeft: SEASON_DURATION_SECONDS,
+        coins: INITIAL_COINS,
+        speed: 1,
+        muted: s.muted,
+        partner: newPartner,
+        equipment: { ...DEFAULT_EQUIPMENT },
+        ladderProgress: 0,
+        isGrandChampion: false,
+        championClearedAt: null,
+        championTitle: null,
+        rival: freshRival,
         activeBattle: null,
         pendingGrowthEvent: null,
+        pendingChampionClear: false,
         activeOverlay: 'none',
-      });
-      return;
-    }
+        homePartners: [],
+        discoveredForms: ['baby'],
+        unlockedAchievements: [],
+        featuredAchievements: [],
+        statsCounters: { ...DEFAULT_STATS_COUNTERS },
+        ownedDecorations: [],
+        placedDecorations: [],
+        ownedAccessories: [],
+        legendCurrentStreak: 0,
+        legendBestStreak: 0,
+        walkBestDepth: 0,
+      };
+      saveGame(freshPayload);
+      setSavedSnapshot(freshPayload);
 
-    const freshRival: RivalState = {
-      ...DEFAULT_RIVAL_STATE,
-      latestLetter: DEFAULT_RIVAL_STATE.latestLetter
-        ? { ...DEFAULT_RIVAL_STATE.latestLetter }
-        : null,
-    };
+      if (!hasSeenOnboarding()) {
+        setShowOnboarding(true);
+      }
+    },
+    [hatchMode, saveImmediate, syncUiMarkers]
+  );
 
-    setPartner(newPartner);
-    setSeason(1);
-    setDay(1);
-    setDayProgress(0);
-    setSeasonTimeLeft(SEASON_DURATION_SECONDS);
-    setCoins(INITIAL_COINS);
-    setSpeed(1);
-    setEquipment({ ...DEFAULT_EQUIPMENT });
-    setLadderProgress(0);
-    setIsGrandChampion(false);
-    setChampionClearedAt(null);
-    setChampionTitle(null);
-    setRival(freshRival);
-    setActiveBattle(null);
-    setPendingGrowthEvent(null);
-    setPendingChampionClear(false);
-    setActiveOverlay('none');
-    setHomePartners([]);
-    setDiscoveredForms(['baby']);
-    setUnlockedAchievements([]);
-    setFeaturedAchievements([]);
-    setStatsCounters({ ...DEFAULT_STATS_COUNTERS });
-    setOwnedDecorations([]);
-    setPlacedDecorations([]);
-    setOwnedAccessories([]);
-    setLegendCurrentStreak(0);
-    setLegendBestStreak(0);
-    setWalkBestDepth(0);
-    setWalkSession(null);
-    setFloatingTexts([]);
-    setParticles([]);
-    setScreen('RANCH');
-
-    const freshPayload: SaveGamePayload = {
-      version: 1,
-      app: 'kizuna',
-      savedAt: Date.now(),
-      season: 1,
-      day: 1,
-      dayProgress: 0,
-      seasonTimeLeft: SEASON_DURATION_SECONDS,
-      coins: INITIAL_COINS,
-      speed: 1,
-      muted,
-      partner: newPartner,
-      equipment: { ...DEFAULT_EQUIPMENT },
-      ladderProgress: 0,
-      isGrandChampion: false,
-      championClearedAt: null,
-      championTitle: null,
-      rival: freshRival,
-      activeBattle: null,
-      pendingGrowthEvent: null,
-      pendingChampionClear: false,
-      activeOverlay: 'none',
-      homePartners: [],
-      discoveredForms: ['baby'],
-      unlockedAchievements: [],
-      featuredAchievements: [],
-      statsCounters: { ...DEFAULT_STATS_COUNTERS },
-      ownedDecorations: [],
-      placedDecorations: [],
-      ownedAccessories: [],
-      legendCurrentStreak: 0,
-      legendBestStreak: 0,
-      walkBestDepth: 0,
-    };
-    saveGame(freshPayload);
-    setSavedSnapshot(freshPayload);
-
-    if (!hasSeenOnboarding()) {
-      setShowOnboarding(true);
-    }
-  };
-
-  const handleFinishOnboarding = () => {
+  const handleFinishOnboarding = useCallback(() => {
     markOnboardingSeen();
     setShowOnboarding(false);
-  };
+  }, []);
 
   // --- Home & Archive Handlers ---
 
-  const handleArchiveAndHatchNew = () => {
+  const handleArchiveAndHatchNew = useCallback(() => {
+    const s = stateRef.current;
+    const p = liveSimRef.current?.partner ?? s.partner;
     if (
-      !partner ||
-      (partner.stage !== 'mature' && homePartners.length === 0) ||
-      activeBattle ||
-      walkSession
+      !p ||
+      (p.stage !== 'mature' && s.homePartners.length === 0) ||
+      s.activeBattle ||
+      s.walkSession
     ) {
       return;
     }
     setActiveOverlay('none');
     setHatchMode('additional');
     setScreen('HATCH');
-  };
+  }, []);
 
-  const handleSwapWithHomePartner = (homePartnerId: string) => {
-    if (!partner || activeBattle || walkSession) return;
-    const target = homePartners.find((hp) => hp.id === homePartnerId);
-    if (!target) return;
+  const handleSwapWithHomePartner = useCallback(
+    (homePartnerId: string) => {
+      const s = stateRef.current;
+      const p = liveSimRef.current?.partner ?? s.partner;
+      if (!p || s.activeBattle || s.walkSession) return;
+      const target = s.homePartners.find((hp) => hp.id === homePartnerId);
+      if (!target) return;
 
-    const outgoing =
-      partner.stage === 'mature'
-        ? archivePartnerForHome(partner, season, day, isGrandChampion)
-        : {
-            ...partner,
-            activity: 'idle' as const,
-            activeFeedId: null,
-            activeTrainStat: null,
-            activePlayId: null,
-            actionProgress: 0,
-            actionDuration: 0,
-            trainingIntervention: null,
-          };
+      const outgoing =
+        p.stage === 'mature'
+          ? archivePartnerForHome(p, s.season, liveClockRef.current.day, s.isGrandChampion)
+          : {
+              ...p,
+              activity: 'idle' as const,
+              activeFeedId: null,
+              activeTrainStat: null,
+              activePlayId: null,
+              actionProgress: 0,
+              actionDuration: 0,
+              trainingIntervention: null,
+            };
 
-    const nextHome = homePartners
-      .filter((hp) => hp.id !== outgoing.id)
-      .map((hp) => (hp.id === homePartnerId ? outgoing : hp));
-    const returning: Partner = {
-      ...target,
-      activity: 'idle',
-      actionProgress: 0,
-      actionDuration: 0,
-      bubble: 'heart',
-      bubbleText: 'また一緒に遊ぼうね♪',
-      bubbleTimer: 4.5,
-    };
+      const nextHome = s.homePartners
+        .filter((hp) => hp.id !== outgoing.id)
+        .map((hp) => (hp.id === homePartnerId ? outgoing : hp));
+      const returning: Partner = {
+        ...target,
+        activity: 'idle',
+        actionProgress: 0,
+        actionDuration: 0,
+        bubble: 'heart',
+        bubbleText: 'また一緒に遊ぼうね♪',
+        bubbleTimer: 4.5,
+      };
 
-    setPartner(returning);
-    setHomePartners(nextHome);
-    setActiveOverlay('none');
-    persistNow({
-      partner: returning,
-      homePartners: nextHome,
-      activeOverlay: 'none',
-    });
-  };
+      setHomePartners(nextHome);
+      setActiveOverlay('none');
+      commitPartnerUpdate(returning);
+      saveImmediate(
+        {
+          partner: returning,
+          homePartners: nextHome,
+          activeOverlay: 'none',
+        },
+        true
+      );
+    },
+    [commitPartnerUpdate, saveImmediate]
+  );
 
   // --- Care & Training Handlers ---
 
-  const handleFeed = (feedId: FeedId) => {
-    if (!partner || isPartnerBusy(partner)) return;
-    const feed = FEED_OPTION_MAP[feedId];
-    if (coins < feed.cost) return;
+  const handleFeed = useCallback(
+    (feedId: FeedId) => {
+      const s = stateRef.current;
+      const p = liveSimRef.current?.partner ?? s.partner;
+      if (!p || isPartnerBusy(p)) return;
+      const feed = FEED_OPTION_MAP[feedId];
+      if (s.coins < feed.cost) return;
 
-    retroSfx.feed();
-    const nextCoins = coins - feed.cost;
-    const nextPartner = startFeedAction(partner, feedId);
-    setCoins(nextCoins);
-    setPartner(nextPartner);
-    setActiveOverlay('none');
-    persistNow({ coins: nextCoins, partner: nextPartner, activeOverlay: 'none' });
-  };
+      retroSfx.feed();
+      const nextCoins = s.coins - feed.cost;
+      const nextPartner = startFeedAction(p, feedId);
+      setCoins(nextCoins);
+      setActiveOverlay('none');
+      commitPartnerUpdate(nextPartner);
+      scheduleSave({ coins: nextCoins, partner: nextPartner, activeOverlay: 'none' });
+    },
+    [commitPartnerUpdate, scheduleSave]
+  );
 
-  const handleTrain = (stat: StatKey) => {
-    if (!partner || isPartnerBusy(partner) || partner.isSick) return;
-    retroSfx.trainStart();
-    const nextPartner = startTrainAction(partner, stat);
-    setPartner(nextPartner);
-    setActiveOverlay('none');
-    persistNow({ partner: nextPartner, activeOverlay: 'none' });
-  };
+  const handleTrain = useCallback(
+    (stat: StatKey) => {
+      const s = stateRef.current;
+      const p = liveSimRef.current?.partner ?? s.partner;
+      if (!p || isPartnerBusy(p) || p.isSick) return;
+      retroSfx.trainStart();
+      const nextPartner = startTrainAction(p, stat);
+      setActiveOverlay('none');
+      commitPartnerUpdate(nextPartner);
+      scheduleSave({ partner: nextPartner, activeOverlay: 'none' });
+    },
+    [commitPartnerUpdate, scheduleSave]
+  );
 
-  const handleTrainingIntervention = (choice: TrainingInterventionChoice) => {
-    if (!partner) return;
-    retroSfx.select();
-    const { partner: updated, floatingText } = applyTrainingIntervention(partner, choice);
-    setPartner(updated);
-    setFloatingTexts((prev) => [...prev.slice(-6), floatingText]);
-    persistNow({ partner: updated });
-  };
+  const handleTrainingIntervention = useCallback(
+    (choice: TrainingInterventionChoice) => {
+      const s = stateRef.current;
+      const p = liveSimRef.current?.partner ?? s.partner;
+      if (!p) return;
+      retroSfx.select();
+      const { partner: updated, floatingText } = applyTrainingIntervention(p, choice);
+      if (liveSimRef.current) {
+        liveSimRef.current.floatingTexts = [
+          ...liveSimRef.current.floatingTexts.slice(-6),
+          floatingText,
+        ];
+      }
+      commitPartnerUpdate(updated);
+      scheduleSave({ partner: updated });
+    },
+    [commitPartnerUpdate, scheduleSave]
+  );
 
-  const handleUpgradeEquipment = (stat: StatKey) => {
-    const lv = equipment[stat] ?? 0;
-    if (lv >= EQUIPMENT_MAX_LEVEL) return;
-    const cost = EQUIPMENT_UPGRADE_COSTS[lv];
-    if (coins < cost) return;
+  const handleUpgradeEquipment = useCallback(
+    (stat: StatKey) => {
+      const s = stateRef.current;
+      const lv = s.equipment[stat] ?? 0;
+      if (lv >= EQUIPMENT_MAX_LEVEL) return;
+      const cost = EQUIPMENT_UPGRADE_COSTS[lv];
+      if (s.coins < cost) return;
 
-    retroSfx.trainDone();
-    const nextCoins = coins - cost;
-    const nextEquipment: EquipmentLevels = { ...equipment, [stat]: lv + 1 };
-    setCoins(nextCoins);
-    setEquipment(nextEquipment);
-    if (partner) {
-      setFloatingTexts((prev) => [
-        ...prev.slice(-6),
-        {
-          id: `eq_${Date.now()}`,
-          x: partner.x,
-          y: partner.y - 34,
-          text: `${STAT_LABELS[stat]}器具 Lv${lv + 1}に強化！`,
-          color: '#ffd866',
-          life: 0,
-          maxLife: 2.2,
-        },
-      ]);
-    }
-    persistNow({ coins: nextCoins, equipment: nextEquipment });
-  };
+      retroSfx.trainDone();
+      const nextCoins = s.coins - cost;
+      const nextEquipment: EquipmentLevels = { ...s.equipment, [stat]: lv + 1 };
+      setCoins(nextCoins);
+      setEquipment(nextEquipment);
+      const sim = liveSimRef.current;
+      if (sim) {
+        sim.floatingTexts = [
+          ...sim.floatingTexts.slice(-6),
+          {
+            id: `eq_${Date.now()}`,
+            x: sim.partner.x,
+            y: sim.partner.y - 34,
+            text: `${STAT_LABELS[stat]}器具 Lv${lv + 1}に強化！`,
+            color: '#ffd866',
+            life: 0,
+            maxLife: 2.2,
+          },
+        ];
+        ranchDrawRef.current?.(performance.now());
+      }
+      scheduleSave({ coins: nextCoins, equipment: nextEquipment });
+    },
+    [scheduleSave]
+  );
 
-  const handlePlay = (playId: PlayId) => {
-    if (!partner || isPartnerBusy(partner) || partner.isSick) return;
-    retroSfx.playStart();
-    const nextPartner = startPlayAction(partner, playId);
-    setPartner(nextPartner);
-    setActiveOverlay('none');
-    persistNow({ partner: nextPartner, activeOverlay: 'none' });
-  };
+  const handlePlay = useCallback(
+    (playId: PlayId) => {
+      const s = stateRef.current;
+      const p = liveSimRef.current?.partner ?? s.partner;
+      if (!p || isPartnerBusy(p) || p.isSick) return;
+      retroSfx.playStart();
+      const nextPartner = startPlayAction(p, playId);
+      setActiveOverlay('none');
+      commitPartnerUpdate(nextPartner);
+      scheduleSave({ partner: nextPartner, activeOverlay: 'none' });
+    },
+    [commitPartnerUpdate, scheduleSave]
+  );
 
-  const handlePet = (approachX?: number, approachY?: number) => {
-    if (!partner || isPartnerBusy(partner)) return;
-    retroSfx.pet();
-    const res = startPetAction(partner, day, approachX, approachY);
-    const upgraded = checkGrowthUpgrade(res.partner, season, day);
-    const nextCounters: GlobalStatsCounters = {
-      ...statsCounters,
-      totalPets: statsCounters.totalPets + 1,
-    };
-    const nextDisc = discoveredForms.includes(upgraded.partner.formId)
-      ? discoveredForms
-      : [...discoveredForms, upgraded.partner.formId];
+  const handlePet = useCallback(
+    (approachX?: number, approachY?: number) => {
+      const s = stateRef.current;
+      const p = liveSimRef.current?.partner ?? s.partner;
+      if (!p || isPartnerBusy(p)) return;
+      retroSfx.pet();
+      const curDay = liveClockRef.current.day;
+      const res = startPetAction(p, curDay, approachX, approachY);
+      const upgraded = checkGrowthUpgrade(res.partner, s.season, curDay);
+      const nextCounters: GlobalStatsCounters = {
+        ...s.statsCounters,
+        totalPets: s.statsCounters.totalPets + 1,
+      };
+      const nextDisc = s.discoveredForms.includes(upgraded.partner.formId)
+        ? s.discoveredForms
+        : [...s.discoveredForms, upgraded.partner.formId];
 
-    setPartner(upgraded.partner);
-    setStatsCounters(nextCounters);
-    setDiscoveredForms(nextDisc);
-    setFloatingTexts((prev) => [...prev.slice(-6), res.floatingText]);
-    setParticles((prev) => [...prev.slice(-24), ...res.particles]);
-    if (upgraded.growthEvent) {
-      retroSfx.growthUp();
-      setPendingGrowthEvent(upgraded.growthEvent);
-    }
-    persistNow({
-      partner: upgraded.partner,
-      statsCounters: nextCounters,
-      discoveredForms: nextDisc,
-      pendingGrowthEvent: upgraded.growthEvent ?? pendingGrowthEvent,
-    });
-  };
+      if (liveSimRef.current) {
+        liveSimRef.current.floatingTexts = [
+          ...liveSimRef.current.floatingTexts.slice(-6),
+          res.floatingText,
+        ];
+        liveSimRef.current.particles = [
+          ...liveSimRef.current.particles.slice(-24),
+          ...res.particles,
+        ];
+      }
 
-  const handleTapRanch = (ranchX: number, ranchY: number, hitPartner: boolean) => {
-    if (!partner || isPartnerBusy(partner)) return;
-    handlePet(hitPartner ? partner.x : ranchX, hitPartner ? partner.y : ranchY);
-  };
+      setStatsCounters(nextCounters);
+      if (nextDisc !== s.discoveredForms) setDiscoveredForms(nextDisc);
+      commitPartnerUpdate(upgraded.partner);
 
-  const handleWash = () => {
-    if (!partner || isPartnerBusy(partner)) return;
+      const saveOverrides: Partial<SaveGamePayload> = {
+        partner: upgraded.partner,
+        statsCounters: nextCounters,
+        discoveredForms: nextDisc,
+        pendingGrowthEvent: upgraded.growthEvent ?? s.pendingGrowthEvent,
+      };
+      if (upgraded.growthEvent) {
+        retroSfx.growthUp();
+        setPendingGrowthEvent(upgraded.growthEvent);
+        saveImmediate(saveOverrides);
+      } else {
+        scheduleSave(saveOverrides);
+      }
+    },
+    [commitPartnerUpdate, saveImmediate, scheduleSave]
+  );
+
+  const handleTapRanch = useCallback(
+    (ranchX: number, ranchY: number, hitPartner: boolean) => {
+      const p = liveSimRef.current?.partner;
+      if (!p || isPartnerBusy(p)) return;
+      handlePet(hitPartner ? p.x : ranchX, hitPartner ? p.y : ranchY);
+    },
+    [handlePet]
+  );
+
+  const handlePetButton = useCallback(() => {
+    handlePet();
+  }, [handlePet]);
+
+  const handleWash = useCallback(() => {
+    const p = liveSimRef.current?.partner ?? stateRef.current.partner;
+    if (!p || isPartnerBusy(p)) return;
     retroSfx.wash();
-    const nextPartner = startWashAction(partner);
-    setPartner(nextPartner);
+    const nextPartner = startWashAction(p);
     setActiveOverlay('none');
-    persistNow({ partner: nextPartner, activeOverlay: 'none' });
-  };
+    commitPartnerUpdate(nextPartner);
+    scheduleSave({ partner: nextPartner, activeOverlay: 'none' });
+  }, [commitPartnerUpdate, scheduleSave]);
 
-  const handleCure = () => {
-    if (!partner || isPartnerBusy(partner) || !partner.isSick) return;
+  const handleCure = useCallback(() => {
+    const p = liveSimRef.current?.partner ?? stateRef.current.partner;
+    if (!p || isPartnerBusy(p) || !p.isSick) return;
     retroSfx.cure();
-    const nextPartner = startCureAction(partner);
-    setPartner(nextPartner);
+    const nextPartner = startCureAction(p);
     setActiveOverlay('none');
-    persistNow({ partner: nextPartner, activeOverlay: 'none' });
-  };
+    commitPartnerUpdate(nextPartner);
+    scheduleSave({ partner: nextPartner, activeOverlay: 'none' });
+  }, [commitPartnerUpdate, scheduleSave]);
 
-  const handleRest = () => {
-    if (!partner || isPartnerBusy(partner) || partner.fatigue <= 0) return;
+  const handleCareOrCureButton = useCallback(() => {
+    retroSfx.select();
+    const p = liveSimRef.current?.partner ?? stateRef.current.partner;
+    if (p?.isSick) {
+      handleCure();
+    } else {
+      openOverlayFresh('care');
+    }
+  }, [handleCure, openOverlayFresh]);
+
+  const handleRest = useCallback(() => {
+    const p = liveSimRef.current?.partner ?? stateRef.current.partner;
+    if (!p || isPartnerBusy(p) || p.fatigue <= 0) return;
     retroSfx.rest();
-    const nextPartner = startRestAction(partner);
-    setPartner(nextPartner);
+    const nextPartner = startRestAction(p);
     setActiveOverlay('none');
-    persistNow({ partner: nextPartner, activeOverlay: 'none' });
-  };
+    commitPartnerUpdate(nextPartner);
+    scheduleSave({ partner: nextPartner, activeOverlay: 'none' });
+  }, [commitPartnerUpdate, scheduleSave]);
 
-  const handleRenamePartner = (newName: string) => {
-    if (!partner) return;
-    const clean = sanitizePartnerName(newName, partner.name);
-    const updated = { ...partner, name: clean };
-    setPartner(updated);
-    persistNow({ partner: updated });
-  };
+  const handleRenamePartner = useCallback(
+    (newName: string) => {
+      const p = liveSimRef.current?.partner ?? stateRef.current.partner;
+      if (!p) return;
+      const clean = sanitizePartnerName(newName, p.name);
+      const updated = { ...p, name: clean };
+      commitPartnerUpdate(updated);
+      scheduleSave({ partner: updated });
+    },
+    [commitPartnerUpdate, scheduleSave]
+  );
 
-  const handleSetEvolutionGoal = (formId: PartnerFormId | null) => {
-    if (!partner) return;
-    const updated: Partner = { ...partner, evolutionGoal: formId };
-    setPartner(updated);
-    persistNow({ partner: updated });
-  };
+  const handleSetEvolutionGoal = useCallback(
+    (formId: PartnerFormId | null) => {
+      const p = liveSimRef.current?.partner ?? stateRef.current.partner;
+      if (!p) return;
+      const updated: Partner = { ...p, evolutionGoal: formId };
+      commitPartnerUpdate(updated);
+      scheduleSave({ partner: updated });
+    },
+    [commitPartnerUpdate, scheduleSave]
+  );
 
-  const handleEvolvePartner = (targetFormId: PartnerFormId) => {
-    if (!partner) return;
-    retroSfx.hatch();
-    const { partner: evolved, event } = evolvePartnerToForm(
-      partner,
-      targetFormId,
-      season,
-      day
-    );
-    const nextDisc = discoveredForms.includes(evolved.formId)
-      ? discoveredForms
-      : [...discoveredForms, evolved.formId];
-    setPartner(evolved);
-    setDiscoveredForms(nextDisc);
-    setPendingGrowthEvent(event);
-    setActiveOverlay('none');
-    persistNow({
-      partner: evolved,
-      discoveredForms: nextDisc,
-      pendingGrowthEvent: event,
-      activeOverlay: 'none',
-    });
-  };
+  const handleEvolvePartner = useCallback(
+    (targetFormId: PartnerFormId) => {
+      const s = stateRef.current;
+      const p = liveSimRef.current?.partner ?? s.partner;
+      if (!p) return;
+      retroSfx.hatch();
+      const { partner: evolved, event } = evolvePartnerToForm(
+        p,
+        targetFormId,
+        s.season,
+        liveClockRef.current.day
+      );
+      const nextDisc = s.discoveredForms.includes(evolved.formId)
+        ? s.discoveredForms
+        : [...s.discoveredForms, evolved.formId];
+      if (nextDisc !== s.discoveredForms) setDiscoveredForms(nextDisc);
+      setPendingGrowthEvent(event);
+      setActiveOverlay('none');
+      commitPartnerUpdate(evolved);
+      // Evolution is a critical event -> immediate save!
+      saveImmediate({
+        partner: evolved,
+        discoveredForms: nextDisc,
+        pendingGrowthEvent: event,
+        activeOverlay: 'none',
+      });
+    },
+    [commitPartnerUpdate, saveImmediate]
+  );
 
   // --- Customization Shop Handlers (Cosmetic & Mood Only) ---
 
-  const handleBuyDecoration = (id: DecorationId) => {
-    if (!partner) return;
-    const item = DECORATION_MAP[id];
-    if (!item || ownedDecorations.includes(id) || coins < item.price) return;
+  const handleBuyDecoration = useCallback(
+    (id: DecorationId) => {
+      const s = stateRef.current;
+      const p = liveSimRef.current?.partner ?? s.partner;
+      if (!p) return;
+      const item = DECORATION_MAP[id];
+      if (!item || s.ownedDecorations.includes(id) || s.coins < item.price) return;
 
-    const nextCoins = coins - item.price;
-    const nextOwned = [...ownedDecorations, id];
-    const nextPlaced = [...placedDecorations, id];
-    const nextPartner: Partner = {
-      ...partner,
-      mood: Math.min(100, partner.mood + item.moodBonusOnPlace),
-    };
-    setCoins(nextCoins);
-    setOwnedDecorations(nextOwned);
-    setPlacedDecorations(nextPlaced);
-    setPartner(nextPartner);
-    persistNow({
-      coins: nextCoins,
-      ownedDecorations: nextOwned,
-      placedDecorations: nextPlaced,
-      partner: nextPartner,
-    });
-  };
+      const nextCoins = s.coins - item.price;
+      const nextOwned = [...s.ownedDecorations, id];
+      const nextPlaced = [...s.placedDecorations, id];
+      const nextPartner: Partner = {
+        ...p,
+        mood: Math.min(100, p.mood + item.moodBonusOnPlace),
+      };
+      setCoins(nextCoins);
+      setOwnedDecorations(nextOwned);
+      setPlacedDecorations(nextPlaced);
+      commitPartnerUpdate(nextPartner);
+      scheduleSave({
+        coins: nextCoins,
+        ownedDecorations: nextOwned,
+        placedDecorations: nextPlaced,
+        partner: nextPartner,
+      });
+    },
+    [commitPartnerUpdate, scheduleSave]
+  );
 
-  const handleToggleDecoration = (id: DecorationId) => {
-    if (!partner || !ownedDecorations.includes(id)) return;
-    const exists = placedDecorations.includes(id);
-    const nextPlaced = exists
-      ? placedDecorations.filter((d) => d !== id)
-      : [...placedDecorations, id];
-    const nextPartner: Partner = exists
-      ? partner
-      : {
-          ...partner,
-          mood: Math.min(100, partner.mood + (DECORATION_MAP[id]?.moodBonusOnPlace ?? 3)),
-        };
-    setPlacedDecorations(nextPlaced);
-    setPartner(nextPartner);
-    persistNow({ placedDecorations: nextPlaced, partner: nextPartner });
-  };
+  const handleToggleDecoration = useCallback(
+    (id: DecorationId) => {
+      const s = stateRef.current;
+      const p = liveSimRef.current?.partner ?? s.partner;
+      if (!p || !s.ownedDecorations.includes(id)) return;
+      const exists = s.placedDecorations.includes(id);
+      const nextPlaced = exists
+        ? s.placedDecorations.filter((d) => d !== id)
+        : [...s.placedDecorations, id];
+      const nextPartner: Partner = exists
+        ? p
+        : {
+            ...p,
+            mood: Math.min(100, p.mood + (DECORATION_MAP[id]?.moodBonusOnPlace ?? 3)),
+          };
+      setPlacedDecorations(nextPlaced);
+      commitPartnerUpdate(nextPartner);
+      scheduleSave({ placedDecorations: nextPlaced, partner: nextPartner });
+    },
+    [commitPartnerUpdate, scheduleSave]
+  );
 
-  const handleBuyAccessory = (id: AccessoryId) => {
-    if (!partner) return;
-    const item = ACCESSORY_MAP[id];
-    if (!item || ownedAccessories.includes(id) || coins < item.price) return;
+  const handleBuyAccessory = useCallback(
+    (id: AccessoryId) => {
+      const s = stateRef.current;
+      const p = liveSimRef.current?.partner ?? s.partner;
+      if (!p) return;
+      const item = ACCESSORY_MAP[id];
+      if (!item || s.ownedAccessories.includes(id) || s.coins < item.price) return;
 
-    const nextCoins = coins - item.price;
-    const nextOwned = [...ownedAccessories, id];
-    const nextPartner: Partner = {
-      ...partner,
-      equippedAccessory: id,
-      mood: Math.min(100, partner.mood + item.moodBonusOnEquip),
-    };
-    setCoins(nextCoins);
-    setOwnedAccessories(nextOwned);
-    setPartner(nextPartner);
-    persistNow({
-      coins: nextCoins,
-      ownedAccessories: nextOwned,
-      partner: nextPartner,
-    });
-  };
+      const nextCoins = s.coins - item.price;
+      const nextOwned = [...s.ownedAccessories, id];
+      const nextPartner: Partner = {
+        ...p,
+        equippedAccessory: id,
+        mood: Math.min(100, p.mood + item.moodBonusOnEquip),
+      };
+      setCoins(nextCoins);
+      setOwnedAccessories(nextOwned);
+      commitPartnerUpdate(nextPartner);
+      scheduleSave({
+        coins: nextCoins,
+        ownedAccessories: nextOwned,
+        partner: nextPartner,
+      });
+    },
+    [commitPartnerUpdate, scheduleSave]
+  );
 
-  const handleEquipAccessory = (id: AccessoryId | null) => {
-    if (!partner) return;
-    if (id !== null && !ownedAccessories.includes(id)) return;
-    const moodUp = id ? ACCESSORY_MAP[id]?.moodBonusOnEquip ?? 4 : 0;
-    const nextPartner: Partner = {
-      ...partner,
-      equippedAccessory: id,
-      mood: Math.min(100, partner.mood + moodUp),
-    };
-    setPartner(nextPartner);
-    persistNow({ partner: nextPartner });
-  };
+  const handleEquipAccessory = useCallback(
+    (id: AccessoryId | null) => {
+      const s = stateRef.current;
+      const p = liveSimRef.current?.partner ?? s.partner;
+      if (!p) return;
+      if (id !== null && !s.ownedAccessories.includes(id)) return;
+      const moodUp = id ? ACCESSORY_MAP[id]?.moodBonusOnEquip ?? 4 : 0;
+      const nextPartner: Partner = {
+        ...p,
+        equippedAccessory: id,
+        mood: Math.min(100, p.mood + moodUp),
+      };
+      commitPartnerUpdate(nextPartner);
+      scheduleSave({ partner: nextPartner });
+    },
+    [commitPartnerUpdate, scheduleSave]
+  );
 
   // --- Achievements Featured Toggle ---
 
-  const handleToggleFeaturedAchievement = (achId: string) => {
-    if (!unlockedAchievements.includes(achId)) return;
-    const exists = featuredAchievements.includes(achId);
-    const next = exists
-      ? featuredAchievements.filter((id) => id !== achId)
-      : featuredAchievements.length < 3
-        ? [...featuredAchievements, achId]
-        : featuredAchievements;
-    setFeaturedAchievements(next);
-    persistNow({ featuredAchievements: next });
-  };
+  const handleToggleFeaturedAchievement = useCallback(
+    (achId: string) => {
+      const s = stateRef.current;
+      if (!s.unlockedAchievements.includes(achId)) return;
+      const exists = s.featuredAchievements.includes(achId);
+      const next = exists
+        ? s.featuredAchievements.filter((id) => id !== achId)
+        : s.featuredAchievements.length < 3
+          ? [...s.featuredAchievements, achId]
+          : s.featuredAchievements;
+      setFeaturedAchievements(next);
+      scheduleSave({ featuredAchievements: next });
+    },
+    [scheduleSave]
+  );
 
   // --- Walk Exploration Handlers ---
 
-  const handleOpenWalk = () => {
-    if (!partner || isPartnerBusy(partner) || partner.isSick) return;
+  const handleOpenWalk = useCallback(() => {
+    const p = liveSimRef.current?.partner ?? stateRef.current.partner;
+    if (!p || isPartnerBusy(p) || p.isSick) return;
     retroSfx.playStart();
+    setPartner(p);
     const initialSession: WalkSessionState = {
       depth: 1,
       areaName: getWalkAreaName(1),
@@ -1313,7 +1749,7 @@ export function App() {
           id: `wk_start_${Date.now()}`,
           depth: 1,
           kind: 'scenery',
-          text: `${partner.name}とおさんぽに出発！「奥へすすむ」でどんどん探検しよう！`,
+          text: `${p.name}とおさんぽに出発！「奥へすすむ」でどんどん探検しよう！`,
         },
       ],
       totalCoinsFound: 0,
@@ -1322,16 +1758,18 @@ export function App() {
     };
     setWalkSession(initialSession);
     setActiveOverlay('walk');
-  };
+  }, []);
 
-  const handleWalkStepForward = () => {
-    if (!partner || !walkSession || activeBattle) return;
-    const nextDepth = walkSession.depth + 1;
+  const handleWalkStepForward = useCallback(() => {
+    const s = stateRef.current;
+    const p = liveSimRef.current?.partner ?? s.partner;
+    if (!p || !s.walkSession || s.activeBattle) return;
+    const nextDepth = s.walkSession.depth + 1;
     const nextAreaName = getWalkAreaName(nextDepth);
-    const nextBestDepth = Math.max(walkBestDepth, nextDepth);
+    const nextBestDepth = Math.max(s.walkBestDepth, nextDepth);
     const nextCounters: GlobalStatsCounters = {
-      ...statsCounters,
-      totalWalkSteps: statsCounters.totalWalkSteps + 1,
+      ...s.statsCounters,
+      totalWalkSteps: s.statsCounters.totalWalkSteps + 1,
     };
 
     setWalkBestDepth(nextBestDepth);
@@ -1339,17 +1777,16 @@ export function App() {
 
     const roll = Math.random();
 
-    // 38%: Wild Monster Encounter (uses 3-command battle + learnable wild skill!)
     if (roll < 0.38) {
-      const { tournament, wildSkill } = createWildWalkOpponent(partner, nextDepth);
-      const battle = createBattleState(partner, tournament, season, rival, {
+      const { tournament, wildSkill } = createWildWalkOpponent(p, nextDepth);
+      const battle = createBattleState(p, tournament, s.season, s.rival, {
         mode: 'walk',
         walkAreaDepth: nextDepth,
         wildSkillCandidate: wildSkill,
-        homePartners,
+        homePartners: s.homePartners,
       });
       const updatedSession: WalkSessionState = {
-        ...walkSession,
+        ...s.walkSession,
         depth: nextDepth,
         areaName: nextAreaName,
         logs: [
@@ -1359,13 +1796,13 @@ export function App() {
             kind: 'battle' as const,
             text: `野良の「${tournament.opponentName}」と遭遇！バトル開始！`,
           },
-          ...walkSession.logs,
+          ...s.walkSession.logs,
         ].slice(0, 14),
       };
       retroSfx.tournamentStart();
       setWalkSession(updatedSession);
       setActiveBattle(battle);
-      persistNow({
+      scheduleSave({
         walkBestDepth: nextBestDepth,
         statsCounters: nextCounters,
         activeBattle: battle,
@@ -1373,23 +1810,22 @@ export function App() {
       return;
     }
 
-    // 26%: Coin discovery
     if (roll < 0.64) {
       retroSfx.select();
       const foundCoins = 16 + Math.floor(Math.random() * 24) + Math.min(45, nextDepth * 4);
-      const nextCoins = coins + foundCoins;
+      const nextCoins = s.coins + foundCoins;
       const updatedPartner: Partner = {
-        ...partner,
-        bond: Math.min(MAX_BOND, partner.bond + 1),
-        growthPoints: partner.growthPoints + 3,
+        ...p,
+        bond: Math.min(MAX_BOND, p.bond + 1),
+        growthPoints: p.growthPoints + 3,
       };
       setCoins(nextCoins);
-      setPartner(updatedPartner);
+      commitPartnerUpdate(updatedPartner);
       setWalkSession({
-        ...walkSession,
+        ...s.walkSession,
         depth: nextDepth,
         areaName: nextAreaName,
-        totalCoinsFound: walkSession.totalCoinsFound + foundCoins,
+        totalCoinsFound: s.walkSession.totalCoinsFound + foundCoins,
         logs: [
           {
             id: `wk_${Date.now()}`,
@@ -1397,10 +1833,10 @@ export function App() {
             kind: 'coins' as const,
             text: `きらきら光るコインを拾った！（+${foundCoins}G・絆+1）`,
           },
-          ...walkSession.logs,
+          ...s.walkSession.logs,
         ].slice(0, 14),
       });
-      persistNow({
+      scheduleSave({
         coins: nextCoins,
         partner: updatedPartner,
         walkBestDepth: nextBestDepth,
@@ -1409,21 +1845,20 @@ export function App() {
       return;
     }
 
-    // 20%: Wild tasty feed snack
     if (roll < 0.84) {
       retroSfx.feed();
       const snackNames = ['木の実のおやつ', '新鮮な野草', 'あまい花蜜', 'ほくほく木の実'];
       const snack = snackNames[Math.floor(Math.random() * snackNames.length)];
       const updatedPartner: Partner = {
-        ...partner,
-        hunger: Math.min(100, partner.hunger + 16),
-        mood: Math.min(100, partner.mood + 6),
-        bond: Math.min(MAX_BOND, partner.bond + 2),
-        growthPoints: partner.growthPoints + 4,
+        ...p,
+        hunger: Math.min(100, p.hunger + 16),
+        mood: Math.min(100, p.mood + 6),
+        bond: Math.min(MAX_BOND, p.bond + 2),
+        growthPoints: p.growthPoints + 4,
       };
-      setPartner(updatedPartner);
+      commitPartnerUpdate(updatedPartner);
       setWalkSession({
-        ...walkSession,
+        ...s.walkSession,
         depth: nextDepth,
         areaName: nextAreaName,
         logs: [
@@ -1433,10 +1868,10 @@ export function App() {
             kind: 'feed' as const,
             text: `道ばたで「${snack}」を見つけてモグモグ！（空腹+16・機嫌+6・絆+2）`,
           },
-          ...walkSession.logs,
+          ...s.walkSession.logs,
         ].slice(0, 14),
       });
-      persistNow({
+      scheduleSave({
         partner: updatedPartner,
         walkBestDepth: nextBestDepth,
         statsCounters: nextCounters,
@@ -1444,23 +1879,23 @@ export function App() {
       return;
     }
 
-    // 10%: Rare Decoration or Accessory discovery!
     if (roll < 0.94) {
-      const unownedDecos = RANCH_DECORATIONS.filter((d) => !ownedDecorations.includes(d.id));
-      const unownedAccs = PARTNER_ACCESSORIES.filter((a) => !ownedAccessories.includes(a.id));
+      const unownedDecos = RANCH_DECORATIONS.filter((d) => !s.ownedDecorations.includes(d.id));
+      const unownedAccs = PARTNER_ACCESSORIES.filter((a) => !s.ownedAccessories.includes(a.id));
 
       if (unownedDecos.length > 0 || unownedAccs.length > 0) {
         retroSfx.trainDone();
-        const pickAcc = unownedAccs.length > 0 && (unownedDecos.length === 0 || Math.random() < 0.5);
+        const pickAcc =
+          unownedAccs.length > 0 && (unownedDecos.length === 0 || Math.random() < 0.5);
         if (pickAcc) {
           const found = unownedAccs[Math.floor(Math.random() * unownedAccs.length)];
-          const nextAccs = [...ownedAccessories, found.id];
+          const nextAccs = [...s.ownedAccessories, found.id];
           setOwnedAccessories(nextAccs);
           setWalkSession({
-            ...walkSession,
+            ...s.walkSession,
             depth: nextDepth,
             areaName: nextAreaName,
-            itemsFound: [...walkSession.itemsFound, found.name],
+            itemsFound: [...s.walkSession.itemsFound, found.name],
             logs: [
               {
                 id: `wk_${Date.now()}`,
@@ -1468,10 +1903,10 @@ export function App() {
                 kind: 'item' as const,
                 text: `ラッキー！装備品「${found.name}」を見つけた！ショップから装着できるよ！`,
               },
-              ...walkSession.logs,
+              ...s.walkSession.logs,
             ].slice(0, 14),
           });
-          persistNow({
+          scheduleSave({
             ownedAccessories: nextAccs,
             walkBestDepth: nextBestDepth,
             statsCounters: nextCounters,
@@ -1479,13 +1914,13 @@ export function App() {
           return;
         } else {
           const found = unownedDecos[Math.floor(Math.random() * unownedDecos.length)];
-          const nextDecos = [...ownedDecorations, found.id];
+          const nextDecos = [...s.ownedDecorations, found.id];
           setOwnedDecorations(nextDecos);
           setWalkSession({
-            ...walkSession,
+            ...s.walkSession,
             depth: nextDepth,
             areaName: nextAreaName,
-            itemsFound: [...walkSession.itemsFound, found.name],
+            itemsFound: [...s.walkSession.itemsFound, found.name],
             logs: [
               {
                 id: `wk_${Date.now()}`,
@@ -1493,10 +1928,10 @@ export function App() {
                 kind: 'item' as const,
                 text: `すてきな牧場の飾り「${found.name}」を見つけた！ショップから配置できるよ！`,
               },
-              ...walkSession.logs,
+              ...s.walkSession.logs,
             ].slice(0, 14),
           });
-          persistNow({
+          scheduleSave({
             ownedDecorations: nextDecos,
             walkBestDepth: nextBestDepth,
             statsCounters: nextCounters,
@@ -1506,23 +1941,22 @@ export function App() {
       }
     }
 
-    // Scenic joyful step
     retroSfx.pet();
     const bonusCoins = 28;
-    const nextCoins = coins + bonusCoins;
+    const nextCoins = s.coins + bonusCoins;
     const updatedPartner: Partner = {
-      ...partner,
-      mood: Math.min(100, partner.mood + 8),
-      bond: Math.min(MAX_BOND, partner.bond + 3),
-      growthPoints: partner.growthPoints + 5,
+      ...p,
+      mood: Math.min(100, p.mood + 8),
+      bond: Math.min(MAX_BOND, p.bond + 3),
+      growthPoints: p.growthPoints + 5,
     };
     setCoins(nextCoins);
-    setPartner(updatedPartner);
+    commitPartnerUpdate(updatedPartner);
     setWalkSession({
-      ...walkSession,
+      ...s.walkSession,
       depth: nextDepth,
       areaName: nextAreaName,
-      totalCoinsFound: walkSession.totalCoinsFound + bonusCoins,
+      totalCoinsFound: s.walkSession.totalCoinsFound + bonusCoins,
       logs: [
         {
           id: `wk_${Date.now()}`,
@@ -1530,98 +1964,112 @@ export function App() {
           kind: 'scenery' as const,
           text: `${nextAreaName}のきれいな景色にうっとり♪（機嫌+8・絆+3・+${bonusCoins}G）`,
         },
-        ...walkSession.logs,
+        ...s.walkSession.logs,
       ].slice(0, 14),
     });
-    persistNow({
+    scheduleSave({
       coins: nextCoins,
       partner: updatedPartner,
       walkBestDepth: nextBestDepth,
       statsCounters: nextCounters,
     });
-  };
+  }, [commitPartnerUpdate, scheduleSave]);
 
-  const handleCloseWalk = () => {
+  const handleCloseWalk = useCallback(() => {
     setWalkSession(null);
     setActiveOverlay('none');
-    persistNow({ activeOverlay: 'none' });
-  };
+    scheduleSave({ activeOverlay: 'none' });
+  }, [scheduleSave]);
 
   // --- Battle, Ladder & Legend League Handlers ---
 
-  const handleEnterTournamentEarly = () => {
-    if (!partner || activeBattle || seasonTimeLeft > 30) return;
-    const nextTour = getCurrentLadderTournament(ladderProgress);
-    const battle = createBattleState(partner, nextTour, season, rival, {
+  const handleEnterTournamentEarly = useCallback(() => {
+    const s = stateRef.current;
+    const p = liveSimRef.current?.partner ?? s.partner;
+    if (!p || s.activeBattle || liveClockRef.current.seasonTimeLeft > 30) return;
+    const nextTour = getCurrentLadderTournament(s.ladderProgress);
+    const battle = createBattleState(p, nextTour, s.season, s.rival, {
       mode: 'ladder',
-      homePartners,
+      homePartners: s.homePartners,
     });
     retroSfx.tournamentStart();
+    setPartner(p);
     setActiveBattle(battle);
     setActiveOverlay('none');
-    persistNow({ activeBattle: battle, activeOverlay: 'none' });
-  };
+    saveImmediate({ activeBattle: battle, activeOverlay: 'none' });
+  }, [saveImmediate]);
 
-  const handleStartLegendBattle = () => {
-    if (!partner || activeBattle || !isGrandChampion) return;
+  const handleStartLegendBattle = useCallback(() => {
+    const s = stateRef.current;
+    const p = liveSimRef.current?.partner ?? s.partner;
+    if (!p || s.activeBattle || !s.isGrandChampion) return;
     const { tournament, restriction, restrictionLabel } =
-      createLegendLeagueTournament(legendCurrentStreak);
-    const battle = createBattleState(partner, tournament, season, rival, {
+      createLegendLeagueTournament(s.legendCurrentStreak);
+    const battle = createBattleState(p, tournament, s.season, s.rival, {
       mode: 'legend',
       restriction,
       restrictionLabel,
-      legendStreakBefore: legendCurrentStreak,
-      homePartners,
+      legendStreakBefore: s.legendCurrentStreak,
+      homePartners: s.homePartners,
     });
     retroSfx.tournamentStart();
+    setPartner(p);
     setActiveBattle(battle);
     setActiveOverlay('none');
-    persistNow({ activeBattle: battle, activeOverlay: 'none' });
-  };
+    saveImmediate({ activeBattle: battle, activeOverlay: 'none' });
+  }, [saveImmediate]);
 
-  const handleStartBattleCommandPhase = () => {
-    if (!activeBattle) return;
-    const next: BattleState = { ...activeBattle, phase: 'command' };
+  const handleStartBattleCommandPhase = useCallback(() => {
+    const b = stateRef.current.activeBattle;
+    if (!b) return;
+    const next: BattleState = { ...b, phase: 'command' };
     setActiveBattle(next);
-    persistNow({ activeBattle: next });
-  };
+    scheduleSave({ activeBattle: next });
+  }, [scheduleSave]);
 
-  const handleSelectBattleSkill = (skillId: string) => {
-    if (!activeBattle || activeBattle.phase !== 'command') return;
-    const next = selectPlayerBattleSkill(activeBattle, skillId);
-    setActiveBattle(next);
-    persistNow({ activeBattle: next });
-  };
+  const handleSelectBattleSkill = useCallback(
+    (skillId: string) => {
+      const b = stateRef.current.activeBattle;
+      if (!b || b.phase !== 'command') return;
+      const next = selectPlayerBattleSkill(b, skillId);
+      setActiveBattle(next);
+      scheduleSave({ activeBattle: next });
+    },
+    [scheduleSave]
+  );
 
-  const handleBattleCommand = (command: BattleCommand) => {
-    if (!partner || !activeBattle || activeBattle.phase !== 'command') return;
-    if (command === 'attack') retroSfx.trainStart();
-    else if (command === 'skill') retroSfx.hatch();
-    else retroSfx.pet();
+  const handleBattleCommand = useCallback(
+    (command: BattleCommand) => {
+      const s = stateRef.current;
+      const p = liveSimRef.current?.partner ?? s.partner;
+      if (!p || !s.activeBattle || s.activeBattle.phase !== 'command') return;
+      if (command === 'attack') retroSfx.trainStart();
+      else if (command === 'skill') retroSfx.hatch();
+      else retroSfx.pet();
 
-    const next = resolveBattleTurn(activeBattle, command, partner, rival);
-    if (next.phase === 'victory') retroSfx.reveal(1);
-    else if (next.phase === 'defeat') retroSfx.rest();
+      const next = resolveBattleTurn(s.activeBattle, command, p, s.rival);
+      if (next.phase === 'victory') retroSfx.reveal(1);
+      else if (next.phase === 'defeat') retroSfx.rest();
 
-    setActiveBattle(next);
-    persistNow({ activeBattle: next });
+      // Hit-flash resets locally inside TournamentModal (no second App-level setState!)
+      setActiveBattle(next);
+      scheduleSave({ activeBattle: next });
+    },
+    [scheduleSave]
+  );
 
-    window.setTimeout(() => {
-      setActiveBattle((cur) =>
-        cur ? { ...cur, playerHitFlash: false, enemyHitFlash: false } : null
-      );
-    }, 260);
-  };
+  const handleFinishBattle = useCallback(() => {
+    const s = stateRef.current;
+    const p = liveSimRef.current?.partner ?? s.partner;
+    const b = s.activeBattle;
+    if (!p || !b) return;
 
-  const handleFinishBattle = () => {
-    if (!partner || !activeBattle) return;
-    const b = activeBattle;
     const mode = b.mode ?? 'ladder';
     const won = b.phase === 'victory';
     const today = formatTodayLabel();
+    const curDay = liveClockRef.current.day;
 
-    // Merge skill mastery counts from this battle
-    const nextSkillMastery: Record<string, number> = { ...(partner.skillMastery ?? {}) };
+    const nextSkillMastery: Record<string, number> = { ...(p.skillMastery ?? {}) };
     let totalSkillsDelta = 0;
     for (const [skName, count] of Object.entries(b.usedSkillsInBattle ?? {})) {
       nextSkillMastery[skName] = (nextSkillMastery[skName] ?? 0) + count;
@@ -1630,67 +2078,70 @@ export function App() {
 
     // --- Case A: Walk Exploration Wild Battle ---
     if (mode === 'walk') {
-      const nextCoins = coins + b.prize;
-      const nextLearnedSkills = [...(partner.learnedSkills ?? [])];
-      const addedMemories = [...partner.memories];
+      const nextCoins = s.coins + b.prize;
+      const nextLearnedSkills = [...(p.learnedSkills ?? [])];
+      const addedMemories = [...p.memories];
 
-      if (b.learnedSkillResult && !nextLearnedSkills.some((s) => s.id === b.learnedSkillResult?.id)) {
+      if (
+        b.learnedSkillResult &&
+        !nextLearnedSkills.some((sk) => sk.id === b.learnedSkillResult?.id)
+      ) {
         nextLearnedSkills.push(b.learnedSkillResult);
         addedMemories.push({
           id: `mem_skill_${Date.now().toString(36)}`,
           dateLabel: today,
-          season,
-          day,
+          season: s.season,
+          day: curDay,
           title: `特技「${b.learnedSkillResult.name}」を見て覚えた！`,
-          detail: `おさんぽ探索のバトルで${partner.name}が野良モンスターの特技を習得した！`,
+          detail: `おさんぽ探索のバトルで${p.name}が野良モンスターの特技を習得した！`,
           category: 'skill',
-          partnerName: partner.name,
+          partnerName: p.name,
         });
       }
 
       const afterWalkBattle: Partner = {
-        ...partner,
-        bond: Math.min(MAX_BOND, partner.bond + b.bondBonus),
-        growthPoints: partner.growthPoints + b.growthBonus,
-        mood: Math.min(100, partner.mood + (won ? 8 : 2)),
+        ...p,
+        bond: Math.min(MAX_BOND, p.bond + b.bondBonus),
+        growthPoints: p.growthPoints + b.growthBonus,
+        mood: Math.min(100, p.mood + (won ? 8 : 2)),
         learnedSkills: nextLearnedSkills,
         skillMastery: nextSkillMastery,
         memories: addedMemories,
       };
-      const upgraded = checkGrowthUpgrade(afterWalkBattle, season, day);
+      const upgraded = checkGrowthUpgrade(afterWalkBattle, s.season, curDay);
       const nextCounters: GlobalStatsCounters = {
-        ...statsCounters,
-        totalWalkWins: statsCounters.totalWalkWins + (won ? 1 : 0),
-        totalSkillsUsed: statsCounters.totalSkillsUsed + totalSkillsDelta,
+        ...s.statsCounters,
+        totalWalkWins: s.statsCounters.totalWalkWins + (won ? 1 : 0),
+        totalSkillsUsed: s.statsCounters.totalSkillsUsed + totalSkillsDelta,
       };
-      const nextDisc = discoveredForms.includes(upgraded.partner.formId)
-        ? discoveredForms
-        : [...discoveredForms, upgraded.partner.formId];
+      const nextDisc = s.discoveredForms.includes(upgraded.partner.formId)
+        ? s.discoveredForms
+        : [...s.discoveredForms, upgraded.partner.formId];
 
       setCoins(nextCoins);
-      setPartner(upgraded.partner);
       setStatsCounters(nextCounters);
-      setDiscoveredForms(nextDisc);
+      if (nextDisc !== s.discoveredForms) setDiscoveredForms(nextDisc);
       setActiveBattle(null);
+      commitPartnerUpdate(upgraded.partner);
 
-      if (walkSession) {
+      if (s.walkSession) {
         const resultMsg = won
           ? `野良の${b.enemy.name}に勝利！（+${b.prize}G${
               b.learnedSkillResult ? `・特技「${b.learnedSkillResult.name}」習得！` : ''
             }）`
           : `${b.enemy.name}に惜敗（ペナルティなし・絆+${b.bondBonus}）`;
         setWalkSession({
-          ...walkSession,
-          totalCoinsFound: walkSession.totalCoinsFound + b.prize,
-          totalWins: walkSession.totalWins + (won ? 1 : 0),
+          ...s.walkSession,
+          totalCoinsFound: s.walkSession.totalCoinsFound + b.prize,
+          totalWins: s.walkSession.totalWins + (won ? 1 : 0),
           logs: [
             {
               id: `wk_bat_${Date.now()}`,
-              depth: walkSession.depth,
+              depth: s.walkSession.depth,
               kind: 'battle' as const,
               text: resultMsg,
             },
-            ...walkSession.logs,
+            ...s.walkSession.logs,
           ].slice(0, 14),
         });
         setActiveOverlay('walk');
@@ -1701,7 +2152,8 @@ export function App() {
         setPendingGrowthEvent(upgraded.growthEvent);
       }
 
-      persistNow({
+      // Battle result -> immediate save!
+      saveImmediate({
         coins: nextCoins,
         partner: upgraded.partner,
         statsCounters: nextCounters,
@@ -1714,32 +2166,32 @@ export function App() {
 
     // --- Case B: Legend League Endless Defense ---
     if (mode === 'legend') {
-      const nextCoins = coins + b.prize;
-      const nextLegendStreak = won ? legendCurrentStreak + 1 : 0;
-      const nextLegendBest = Math.max(legendBestStreak, nextLegendStreak);
-      const nextWinStreak = won ? statsCounters.currentWinStreak + 1 : 0;
-      const nextBestWinStreak = Math.max(statsCounters.bestWinStreak, nextWinStreak);
-      const specialistWin = won && isPartnerSpecialist(partner);
+      const nextCoins = s.coins + b.prize;
+      const nextLegendStreak = won ? s.legendCurrentStreak + 1 : 0;
+      const nextLegendBest = Math.max(s.legendBestStreak, nextLegendStreak);
+      const nextWinStreak = won ? s.statsCounters.currentWinStreak + 1 : 0;
+      const nextBestWinStreak = Math.max(s.statsCounters.bestWinStreak, nextWinStreak);
+      const specialistWin = won && isPartnerSpecialist(p);
 
-      const nextMemories = [...partner.memories];
+      const nextMemories = [...p.memories];
       if (won && nextLegendStreak > 0 && nextLegendStreak % 10 === 0) {
         nextMemories.push({
           id: `mem_leg_${nextLegendStreak}_${Date.now().toString(36)}`,
           dateLabel: today,
-          season,
-          day,
+          season: s.season,
+          day: curDay,
           title: `レジェンド${nextLegendStreak}連勝達成！`,
-          detail: `${partner.name}が縛り戦を制して無限防衛戦${nextLegendStreak}連勝を記録した！`,
+          detail: `${p.name}が縛り戦を制して無限防衛戦${nextLegendStreak}連勝を記録した！`,
           category: 'legend',
-          partnerName: partner.name,
+          partnerName: p.name,
         });
       }
 
       const afterLegend: Partner = {
-        ...partner,
-        bond: Math.min(MAX_BOND, partner.bond + b.bondBonus),
-        growthPoints: partner.growthPoints + b.growthBonus,
-        mood: Math.min(100, partner.mood + (won ? 10 : 3)),
+        ...p,
+        bond: Math.min(MAX_BOND, p.bond + b.bondBonus),
+        growthPoints: p.growthPoints + b.growthBonus,
+        mood: Math.min(100, p.mood + (won ? 10 : 3)),
         skillMastery: nextSkillMastery,
         memories: nextMemories,
         bubble: won ? 'sparkle' : 'heart',
@@ -1747,22 +2199,23 @@ export function App() {
         bubbleTimer: 5,
       };
       const nextCounters: GlobalStatsCounters = {
-        ...statsCounters,
+        ...s.statsCounters,
         currentWinStreak: nextWinStreak,
         bestWinStreak: nextBestWinStreak,
-        totalSkillsUsed: statsCounters.totalSkillsUsed + totalSkillsDelta,
-        wonSpecialistMatch: statsCounters.wonSpecialistMatch || specialistWin,
+        totalSkillsUsed: s.statsCounters.totalSkillsUsed + totalSkillsDelta,
+        wonSpecialistMatch: s.statsCounters.wonSpecialistMatch || specialistWin,
       };
 
       setCoins(nextCoins);
       setLegendCurrentStreak(nextLegendStreak);
       setLegendBestStreak(nextLegendBest);
       setStatsCounters(nextCounters);
-      setPartner(afterLegend);
       setActiveBattle(null);
       setActiveOverlay('ladder');
+      commitPartnerUpdate(afterLegend);
 
-      persistNow({
+      // Legend result -> immediate save!
+      saveImmediate({
         coins: nextCoins,
         legendCurrentStreak: nextLegendStreak,
         legendBestStreak: nextLegendBest,
@@ -1775,25 +2228,24 @@ export function App() {
     }
 
     // --- Case C: Official Ladder Tournament ---
-    const nextCoins = coins + b.prize;
-    const nextSeason = season + 1;
+    const nextCoins = s.coins + b.prize;
+    const nextSeason = s.season + 1;
     const nextLadder =
-      won && b.tournament.index === ladderProgress
-        ? Math.min(20, ladderProgress + 1)
-        : ladderProgress;
+      won && b.tournament.index === s.ladderProgress
+        ? Math.min(20, s.ladderProgress + 1)
+        : s.ladderProgress;
 
-    const nextWinStreak = won ? statsCounters.currentWinStreak + 1 : 0;
-    const nextBestWinStreak = Math.max(statsCounters.bestWinStreak, nextWinStreak);
-    const specialistWin = won && isPartnerSpecialist(partner);
+    const nextWinStreak = won ? s.statsCounters.currentWinStreak + 1 : 0;
+    const nextBestWinStreak = Math.max(s.statsCounters.bestWinStreak, nextWinStreak);
+    const specialistWin = won && isPartnerSpecialist(p);
 
-    // Update Rival state & letters
-    let nextRival: RivalState = { ...rival };
+    let nextRival: RivalState = { ...s.rival };
     if (b.tournament.isRivalMatch) {
-      const encounters = rival.encounters + 1;
-      const playerWins = rival.playerWins + (won ? 1 : 0);
-      const rivalWins = rival.rivalWins + (won ? 0 : 1);
+      const encounters = s.rival.encounters + 1;
+      const playerWins = s.rival.playerWins + (won ? 1 : 0);
+      const rivalWins = s.rival.rivalWins + (won ? 0 : 1);
       nextRival = {
-        ...rival,
+        ...s.rival,
         encounters,
         playerWins,
         rivalWins,
@@ -1809,7 +2261,7 @@ export function App() {
     }
 
     const upcomingTour = getCurrentLadderTournament(nextLadder);
-    const challengeLetter = buildRivalLetter(upcomingTour, nextRival, partner, nextSeason);
+    const challengeLetter = buildRivalLetter(upcomingTour, nextRival, p, nextSeason);
     if (challengeLetter && !b.tournament.isRivalMatch) {
       nextRival = {
         ...nextRival,
@@ -1824,16 +2276,16 @@ export function App() {
     }
 
     const achievedGrandChampionNow =
-      won && b.tournament.isGrandChampion && !isGrandChampion;
-    const nextIsChamp = isGrandChampion || achievedGrandChampionNow;
-    const nextChampAt = achievedGrandChampionNow ? today : championClearedAt;
+      won && b.tournament.isGrandChampion && !s.isGrandChampion;
+    const nextIsChamp = s.isGrandChampion || achievedGrandChampionNow;
+    const nextChampAt = achievedGrandChampionNow ? today : s.championClearedAt;
     const nextChampTitle = achievedGrandChampionNow
       ? GRAND_CHAMPION_TITLE
-      : championTitle;
+      : s.championTitle;
 
-    const hadWonBefore = partner.tournamentHistory.some((h) => h.won);
+    const hadWonBefore = p.tournamentHistory.some((h) => h.won);
     const nextHistory = [
-      ...partner.tournamentHistory,
+      ...p.tournamentHistory,
       {
         id: `th_${b.season}_${Date.now().toString(36)}`,
         season: b.season,
@@ -1848,34 +2300,34 @@ export function App() {
       },
     ];
 
-    const nextMemories = [...partner.memories];
+    const nextMemories = [...p.memories];
     if (won && !hadWonBefore) {
       nextMemories.push({
         id: `mem_firstwin_${Date.now().toString(36)}`,
         dateLabel: today,
         season: b.season,
-        day,
+        day: curDay,
         title: '大会初優勝！',
-        detail: `${partner.name}が「${b.tournament.name}」で念願の初優勝を飾った！`,
+        detail: `${p.name}が「${b.tournament.name}」で念願の初優勝を飾った！`,
         category: 'first_win',
-        partnerName: partner.name,
+        partnerName: p.name,
       });
     }
     if (
       won &&
       b.tournament.stepInRank === 4 &&
       !b.tournament.isGrandChampion &&
-      b.tournament.index === ladderProgress
+      b.tournament.index === s.ladderProgress
     ) {
       nextMemories.push({
         id: `mem_rankup_${b.tournament.rankId}_${Date.now().toString(36)}`,
         dateLabel: today,
         season: b.season,
-        day,
+        day: curDay,
         title: `${b.tournament.rankLabel}階級を制覇・昇格！`,
-        detail: `${partner.name}が決勝戦で勝利し、つぎの階級へ昇格した！`,
+        detail: `${p.name}が決勝戦で勝利し、つぎの階級へ昇格した！`,
         category: 'rank_up',
-        partnerName: partner.name,
+        partnerName: p.name,
       });
     }
     if (achievedGrandChampionNow) {
@@ -1883,20 +2335,20 @@ export function App() {
         id: `mem_champ_${Date.now().toString(36)}`,
         dateLabel: today,
         season: b.season,
-        day,
+        day: curDay,
         title: 'グランドチャンピオン制覇！',
-        detail: `${partner.name}と共にライバル・レンのアッシュに勝利し、「${GRAND_CHAMPION_TITLE}」の称号を得た！`,
+        detail: `${p.name}と共にライバル・レンのアッシュに勝利し、「${GRAND_CHAMPION_TITLE}」の称号を得た！`,
         category: 'champion',
-        partnerName: partner.name,
+        partnerName: p.name,
       });
     }
 
     const afterBattle: Partner = {
-      ...partner,
-      bond: Math.min(MAX_BOND, partner.bond + b.bondBonus),
-      growthPoints: partner.growthPoints + b.growthBonus,
-      mood: Math.min(100, partner.mood + (won ? 12 : 4)),
-      title: achievedGrandChampionNow ? GRAND_CHAMPION_TITLE : partner.title,
+      ...p,
+      bond: Math.min(MAX_BOND, p.bond + b.bondBonus),
+      growthPoints: p.growthPoints + b.growthBonus,
+      mood: Math.min(100, p.mood + (won ? 12 : 4)),
+      title: achievedGrandChampionNow ? GRAND_CHAMPION_TITLE : p.title,
       skillMastery: nextSkillMastery,
       tournamentHistory: nextHistory,
       memories: nextMemories,
@@ -1905,30 +2357,32 @@ export function App() {
       bubbleTimer: 5.5,
     };
 
-    const upgraded = checkGrowthUpgrade(afterBattle, nextSeason, day);
-    const nextDisc = discoveredForms.includes(upgraded.partner.formId)
-      ? discoveredForms
-      : [...discoveredForms, upgraded.partner.formId];
+    const upgraded = checkGrowthUpgrade(afterBattle, nextSeason, curDay);
+    const nextDisc = s.discoveredForms.includes(upgraded.partner.formId)
+      ? s.discoveredForms
+      : [...s.discoveredForms, upgraded.partner.formId];
     const nextCounters: GlobalStatsCounters = {
-      ...statsCounters,
+      ...s.statsCounters,
       currentWinStreak: nextWinStreak,
       bestWinStreak: nextBestWinStreak,
-      totalSkillsUsed: statsCounters.totalSkillsUsed + totalSkillsDelta,
-      wonSpecialistMatch: statsCounters.wonSpecialistMatch || specialistWin,
+      totalSkillsUsed: s.statsCounters.totalSkillsUsed + totalSkillsDelta,
+      wonSpecialistMatch: s.statsCounters.wonSpecialistMatch || specialistWin,
     };
+
+    liveClockRef.current.seasonTimeLeft = SEASON_DURATION_SECONDS;
 
     setCoins(nextCoins);
     setSeason(nextSeason);
-    setSeasonTimeLeft(SEASON_DURATION_SECONDS);
+    setCountdownSec(SEASON_DURATION_SECONDS);
     setLadderProgress(nextLadder);
     setRival(nextRival);
     setIsGrandChampion(nextIsChamp);
     setChampionClearedAt(nextChampAt);
     setChampionTitle(nextChampTitle);
-    setDiscoveredForms(nextDisc);
+    if (nextDisc !== s.discoveredForms) setDiscoveredForms(nextDisc);
     setStatsCounters(nextCounters);
-    setPartner(upgraded.partner);
     setActiveBattle(null);
+    commitPartnerUpdate(upgraded.partner);
 
     if (achievedGrandChampionNow) {
       retroSfx.growthUp();
@@ -1938,7 +2392,8 @@ export function App() {
       setPendingGrowthEvent(upgraded.growthEvent);
     }
 
-    persistNow({
+    // Tournament result -> immediate save!
+    saveImmediate({
       coins: nextCoins,
       season: nextSeason,
       seasonTimeLeft: SEASON_DURATION_SECONDS,
@@ -1954,84 +2409,118 @@ export function App() {
       pendingGrowthEvent: upgraded.growthEvent ?? null,
       pendingChampionClear: achievedGrandChampionNow,
     });
-  };
+  }, [commitPartnerUpdate, saveImmediate]);
 
-  const handleMarkRivalLetterRead = () => {
-    if (!rival.latestLetter) return;
+  const handleMarkRivalLetterRead = useCallback(() => {
+    const curRival = stateRef.current.rival;
+    if (!curRival.latestLetter) return;
     const nextRival: RivalState = {
-      ...rival,
-      latestLetter: { ...rival.latestLetter, unread: false },
+      ...curRival,
+      latestLetter: { ...curRival.latestLetter, unread: false },
     };
     setRival(nextRival);
-    persistNow({ rival: nextRival });
-  };
+    scheduleSave({ rival: nextRival });
+  }, [scheduleSave]);
 
-  const handleConfirmGrowthEvent = () => {
+  const handleConfirmGrowthEvent = useCallback(() => {
     setPendingGrowthEvent(null);
-    persistNow({ pendingGrowthEvent: null });
-  };
+    scheduleSave({ pendingGrowthEvent: null });
+  }, [scheduleSave]);
 
-  const handleConfirmChampionClear = () => {
+  const handleConfirmChampionClear = useCallback(() => {
     setPendingChampionClear(false);
-    persistNow({ pendingChampionClear: false });
-  };
+    scheduleSave({ pendingChampionClear: false });
+  }, [scheduleSave]);
 
-  const handleCycleSpeed = () => {
+  const handleCycleSpeed = useCallback(() => {
     retroSfx.select();
-    const next: GameSpeed = speed === 1 ? 2 : speed === 2 ? 3 : 1;
+    const cur = stateRef.current.speed;
+    const next: GameSpeed = cur === 1 ? 2 : cur === 2 ? 3 : 1;
     setSpeed(next);
-    persistNow({ speed: next });
-  };
+    scheduleSave({ speed: next });
+  }, [scheduleSave]);
 
-  const handleToggleMute = () => {
-    const next = !muted;
+  const handleToggleMute = useCallback(() => {
+    const next = !stateRef.current.muted;
     setMuted(next);
     retroSfx.muted = next;
     if (!next) retroSfx.select();
-    if (screen === 'RANCH') {
-      persistNow({ muted: next });
+    if (stateRef.current.screen === 'RANCH') {
+      scheduleSave({ muted: next });
     }
-  };
+  }, [scheduleSave]);
 
-  const handleImportSave = (payload: SaveGamePayload) => {
-    saveGame(payload);
-    setSavedSnapshot(payload);
-    setTitleImportOpen(false);
-    hydrateFromSave(payload);
-  };
+  const handleImportSave = useCallback(
+    (payload: SaveGamePayload) => {
+      saveGame(payload);
+      setSavedSnapshot(payload);
+      setTitleImportOpen(false);
+      hydrateFromSave(payload);
+    },
+    [hydrateFromSave]
+  );
 
-  const handleReturnToTitle = () => {
-    persistNow();
+  const handleReturnToTitle = useCallback(() => {
+    saveImmediate(undefined, true);
     setWalkSession(null);
     setActiveOverlay('none');
     setScreen('TITLE');
-  };
+  }, [saveImmediate]);
+
+  // Stable overlay-opening callbacks so React.memo HUD sections never re-render needlessly
+  const handleOpenLadder = useCallback(() => openOverlayFresh('ladder'), [openOverlayFresh]);
+  const handleOpenSettings = useCallback(() => openOverlayFresh('settings'), [openOverlayFresh]);
+  const handleOpenAlbum = useCallback(() => openOverlayFresh('album'), [openOverlayFresh]);
+  const handleOpenAchievements = useCallback(
+    () => openOverlayFresh('achievements'),
+    [openOverlayFresh]
+  );
+  const handleOpenShop = useCallback(() => openOverlayFresh('shop'), [openOverlayFresh]);
+  const handleOpenEvolution = useCallback(
+    () => openOverlayFresh('evolution'),
+    [openOverlayFresh]
+  );
+  const handleOpenDetail = useCallback(() => openOverlayFresh('detail'), [openOverlayFresh]);
+  const handleOpenFeed = useCallback(() => openOverlayFresh('feed'), [openOverlayFresh]);
+  const handleOpenTrain = useCallback(() => openOverlayFresh('train'), [openOverlayFresh]);
+  const handleOpenPlay = useCallback(() => openOverlayFresh('play'), [openOverlayFresh]);
+  const handleOpenHome = useCallback(() => openOverlayFresh('home'), [openOverlayFresh]);
 
   const nextTournament = useMemo(
     () => getCurrentLadderTournament(ladderProgress),
     [ladderProgress]
   );
 
+  const tournamentUrgentFlag = countdownSec <= 30;
   const guide = useMemo<GuideRecommendation | null>(() => {
     if (!partner) return null;
-    return getGuideRecommendation(partner, seasonTimeLeft, day, nextTournament.name);
-  }, [partner, seasonTimeLeft, day, nextTournament.name]);
+    return getGuideRecommendation(
+      partner,
+      tournamentUrgentFlag ? 30 : 60,
+      day,
+      nextTournament.name
+    );
+  }, [partner, tournamentUrgentFlag, day, nextTournament.name]);
 
-  const handleGuideTap = () => {
-    if (!guide || !partner) return;
-    if (guide.target === 'none') return;
+  const guideTargetRef = useRef<GuideTarget>('none');
+  guideTargetRef.current = guide?.target ?? 'none';
+
+  const handleGuideTap = useCallback(() => {
+    const target = guideTargetRef.current;
+    const p = liveSimRef.current?.partner ?? stateRef.current.partner;
+    if (target === 'none' || !p) return;
     retroSfx.select();
-    if (guide.target === 'feed') setActiveOverlay('feed');
-    else if (guide.target === 'train') setActiveOverlay('train');
-    else if (guide.target === 'play') setActiveOverlay('play');
-    else if (guide.target === 'pet') handlePet();
-    else if (guide.target === 'care') {
-      if (partner.isSick) handleCure();
-      else setActiveOverlay('care');
-    } else if (guide.target === 'rest') handleRest();
-    else if (guide.target === 'evolution') setActiveOverlay('evolution');
-    else if (guide.target === 'tournament') handleEnterTournamentEarly();
-  };
+    if (target === 'feed') openOverlayFresh('feed');
+    else if (target === 'train') openOverlayFresh('train');
+    else if (target === 'play') openOverlayFresh('play');
+    else if (target === 'pet') handlePet();
+    else if (target === 'care') {
+      if (p.isSick) handleCure();
+      else openOverlayFresh('care');
+    } else if (target === 'rest') handleRest();
+    else if (target === 'evolution') openOverlayFresh('evolution');
+    else if (target === 'tournament') handleEnterTournamentEarly();
+  }, [openOverlayFresh, handlePet, handleCure, handleRest, handleEnterTournamentEarly]);
 
   // --- Screen 1: Title ---
   if (screen === 'TITLE') {
@@ -2050,13 +2539,15 @@ export function App() {
           }}
         />
         {titleImportOpen && (
-          <SettingsModal
-            currentSave={savedSnapshot}
-            muted={muted}
-            onToggleMute={handleToggleMute}
-            onImportSave={handleImportSave}
-            onClose={() => setTitleImportOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <SettingsModal
+              currentSave={savedSnapshot}
+              muted={muted}
+              onToggleMute={handleToggleMute}
+              onImportSave={handleImportSave}
+              onClose={() => setTitleImportOpen(false)}
+            />
+          </Suspense>
         )}
       </>
     );
@@ -2065,17 +2556,19 @@ export function App() {
   // --- Screen 2: Egg Selection & Hatching ---
   if (screen === 'HATCH' || !partner) {
     return (
-      <EggHatchScreen
-        onBack={() => {
-          if (hatchMode === 'additional' && partner) {
-            setHatchMode('fresh');
-            setScreen('RANCH');
-          } else {
-            setScreen('TITLE');
-          }
-        }}
-        onComplete={handleHatchComplete}
-      />
+      <Suspense fallback={null}>
+        <EggHatchScreen
+          onBack={() => {
+            if (hatchMode === 'additional' && partner) {
+              setHatchMode('fresh');
+              setScreen('RANCH');
+            } else {
+              setScreen('TITLE');
+            }
+          }}
+          onComplete={handleHatchComplete}
+        />
+      </Suspense>
     );
   }
 
@@ -2102,125 +2595,29 @@ export function App() {
   return (
     <div className="h-full w-full bg-pixel-meadow-dark text-[#fffbf0] flex justify-center overflow-hidden">
       <div className="w-full max-w-[480px] h-full flex flex-col p-1.5 sm:p-2 gap-1 overflow-hidden">
-        {/* 1. Top Status Bar */}
-        <header className="rpg-window px-2 py-1 shrink-0 flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-2 min-w-0 tabular-nums">
-            <span className="font-pixel text-xs sm:text-sm text-[#ffd866] whitespace-nowrap">
-              S{season}·{day}日
-            </span>
-            <span className="flex items-center gap-1 text-xs sm:text-sm font-bold text-[#fffbf0] whitespace-nowrap">
-              <PixelIconCanvas icon="coin" pixelSize={2} />
-              <span>{coins}G</span>
-            </span>
-          </div>
+        {/* 1. Top Status Bar (React.memo) */}
+        <TopStatusBar
+          season={season}
+          day={day}
+          coins={coins}
+          countdownSec={countdownSec}
+          speed={speed}
+          isGrandChampion={isGrandChampion}
+          hasUnreadRivalLetter={hasUnreadRivalLetter}
+          onEnterTournamentEarly={handleEnterTournamentEarly}
+          onOpenLadder={handleOpenLadder}
+          onCycleSpeed={handleCycleSpeed}
+          onOpenSettings={handleOpenSettings}
+        />
 
-          <div className="flex items-center gap-1 shrink-0">
-            {seasonTimeLeft <= 30 ? (
-              <button
-                type="button"
-                onClick={handleEnterTournamentEarly}
-                className="min-h-[28px] px-2 py-0.5 text-xs rpg-btn-amber rpg-btn-guide flex items-center gap-1 whitespace-nowrap tabular-nums"
-              >
-                <PixelIconCanvas icon="trophy" pixelSize={2} />
-                <span>大会へ！</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  retroSfx.select();
-                  setActiveOverlay('ladder');
-                }}
-                className="min-h-[28px] px-2 py-0.5 bg-[#1a1814] border border-[#8c7f67] hover:bg-[#2b261e] text-xs font-bold text-[#e8dfca] flex items-center gap-1 whitespace-nowrap tabular-nums"
-                aria-label="大会ラダーとレジェンドリーグを開く"
-              >
-                <PixelIconCanvas
-                  icon={hasUnreadRivalLetter ? 'mail' : isGrandChampion ? 'crown' : 'trophy'}
-                  pixelSize={2}
-                />
-                <span>{formatCountdown(seasonTimeLeft)}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleCycleSpeed}
-              className={`min-h-[28px] px-2 py-0.5 text-xs whitespace-nowrap tabular-nums ${
-                speed > 1 ? 'rpg-btn-active' : 'rpg-btn'
-              }`}
-              aria-label={`再生速度 ${speed}倍速`}
-            >
-              {speed}x
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                retroSfx.select();
-                setActiveOverlay('settings');
-              }}
-              className="min-h-[28px] px-2 py-0.5 text-xs rpg-btn flex items-center justify-center"
-              aria-label="設定・データ管理"
-            >
-              <PixelIconCanvas icon="gear" pixelSize={2} />
-            </button>
-          </div>
-        </header>
-
-        {/* 1b. Quick Feature Strip (Album / Achievements / Shop / Ladder) */}
-        <nav
-          className="shrink-0 grid grid-cols-4 gap-1"
-          aria-label="牧場メニュー"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              retroSfx.select();
-              setActiveOverlay('album');
-            }}
-            className="min-h-[30px] px-1 text-xs rpg-btn flex items-center justify-center gap-1 whitespace-nowrap"
-          >
-            <PixelIconCanvas icon="album" pixelSize={2} className="w-3.5 h-3.5" />
-            <span>アルバム</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              retroSfx.select();
-              setActiveOverlay('achievements');
-            }}
-            className="min-h-[30px] px-1 text-xs rpg-btn flex items-center justify-center gap-1 whitespace-nowrap"
-          >
-            <PixelIconCanvas icon="medal" pixelSize={2} className="w-3.5 h-3.5" />
-            <span>実績</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              retroSfx.select();
-              setActiveOverlay('shop');
-            }}
-            className="min-h-[30px] px-1 text-xs rpg-btn flex items-center justify-center gap-1 whitespace-nowrap"
-          >
-            <PixelIconCanvas icon="shop" pixelSize={2} className="w-3.5 h-3.5" />
-            <span>ショップ</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              retroSfx.select();
-              setActiveOverlay('ladder');
-            }}
-            className="min-h-[30px] px-1 text-xs rpg-btn flex items-center justify-center gap-1 whitespace-nowrap"
-          >
-            <PixelIconCanvas
-              icon={isGrandChampion ? 'crown' : 'trophy'}
-              pixelSize={2}
-              className="w-3.5 h-3.5"
-            />
-            <span>{isGrandChampion ? '防衛戦' : '大会'}</span>
-          </button>
-        </nav>
+        {/* 1b. Quick Feature Strip (React.memo) */}
+        <QuickNavStrip
+          isGrandChampion={isGrandChampion}
+          onOpenAlbum={handleOpenAlbum}
+          onOpenAchievements={handleOpenAchievements}
+          onOpenShop={handleOpenShop}
+          onOpenLadder={handleOpenLadder}
+        />
 
         {/* Achievement Unlock Banner / Resume Notice */}
         {achievementToast && (
@@ -2234,575 +2631,261 @@ export function App() {
           </div>
         )}
 
-        {/* 2. Always-Visible Guide Bar (includes Evolution Goal & Training Intervention) */}
-        {interventionActive && partner.trainingIntervention ? (
-          <div className="rpg-window px-2 py-1.5 shrink-0 bg-[#2e271a] border-[#ffd866] space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-[#ffd866]">
-              <PixelIconCanvas icon="sparkle" pixelSize={2} />
-              <span className="truncate">{partner.trainingIntervention.promptText}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => handleTrainingIntervention('push')}
-                className="min-h-[32px] px-2 py-0.5 text-xs rpg-btn-amber whitespace-nowrap"
-              >
-                がんばれ！（伸びUP）
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTrainingIntervention('easy')}
-                className="min-h-[32px] px-2 py-0.5 text-xs rpg-btn-primary whitespace-nowrap"
-              >
-                ゆっくり（疲労ひかえめ）
-              </button>
-            </div>
-          </div>
-        ) : (
-          guide && (
-            <button
-              type="button"
-              onClick={handleGuideTap}
-              disabled={guide.target === 'none'}
-              className={`w-full shrink-0 px-2 py-1 text-left border-2 flex items-center justify-between gap-2 transition-colors ${
-                guide.urgent
-                  ? 'bg-[#36271d] border-[#ffd866] text-[#fff8e0]'
-                  : 'bg-[#221f19] border-[#8c7f67] text-[#f2ead8]'
-              }`}
-            >
-              <div className="flex items-center gap-1 min-w-0">
-                <span className="text-xs font-bold text-[#ffd866] shrink-0">つぎ：</span>
-                <span className="text-xs font-bold truncate">{guide.text}</span>
-              </div>
-              {guide.target !== 'none' && (
-                <span className="text-xs font-bold text-[#ffd866] shrink-0 whitespace-nowrap">
-                  実行 ▶
-                </span>
-              )}
-            </button>
-          )
-        )}
+        {/* 2. Guide Bar & Next Tournament Forecast (React.memo) */}
+        <GuideAndForecastBar
+          interventionActive={interventionActive}
+          interventionPrompt={partner.trainingIntervention?.promptText ?? ''}
+          guideText={guide?.text ?? ''}
+          guideTarget={guide?.target ?? 'none'}
+          guideUrgent={guide?.urgent ?? false}
+          nextTourRankLabel={nextTournament.rankLabel}
+          nextTourStep={nextTournament.stepInRank}
+          nextTourTopicHint={nextTournament.topicStatHint}
+          nextTourIsRival={nextTournament.isRivalMatch}
+          hasUnreadRivalLetter={hasUnreadRivalLetter}
+          onTrainingIntervention={handleTrainingIntervention}
+          onGuideTap={handleGuideTap}
+          onOpenLadder={handleOpenLadder}
+        />
 
-        {/* Next Tournament Topic Forecast Strip */}
-        <button
-          type="button"
-          onClick={() => {
-            retroSfx.select();
-            setActiveOverlay('ladder');
-          }}
-          className="w-full shrink-0 px-2 py-0.5 bg-[#1e241b] border border-[#6e7d63] hover:bg-[#273024] flex items-center justify-between gap-2 text-xs text-left"
-        >
-          <div className="flex items-center gap-1 min-w-0">
-            <PixelIconCanvas
-              icon={nextTournament.isRivalMatch ? 'mail' : 'trophy'}
-              pixelSize={2}
-              className="w-3.5 h-3.5"
-            />
-            <span className="text-[#ffd866] font-bold shrink-0">
-              {nextTournament.rankLabel}{nextTournament.stepInRank}/4：
-            </span>
-            <span className="text-[#e8dfca] truncate">
-              {nextTournament.topicStatHint}
-            </span>
-          </div>
-          <span className="text-[#8fd2ff] font-bold shrink-0 whitespace-nowrap">
-            {hasUnreadRivalLetter ? '手紙あり' : '詳細 ▶'}
-          </span>
-        </button>
-
-        {/* 3. Center Flexible Ranch Canvas + Compact Partner Strip */}
+        {/* 3. Center Flexible Ranch Canvas (ref-driven 25fps) + Memoized Partner Strip */}
         <main className="flex-1 min-h-0 flex flex-col gap-1 overflow-hidden">
           <RanchCanvas
-            partner={partner}
+            liveSimRef={liveSimRef}
+            drawFnRef={ranchDrawRef}
             homePartners={homePartners}
             placedDecorations={placedDecorations}
-            floatingTexts={floatingTexts}
-            particles={particles}
             onTapRanch={handleTapRanch}
           />
 
-          <div className="rpg-window px-2 py-1 shrink-0 flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1.5 min-w-0">
-              {isGrandChampion && (
-                <PixelIconCanvas icon="crown" pixelSize={2} className="w-3.5 h-3.5" />
-              )}
-              <span className="font-pixel text-sm text-[#fffbf0] truncate">
-                {partner.name}
-              </span>
-              <span className="text-xs font-bold text-[#ffd866] whitespace-nowrap shrink-0">
-                {stageMeta.shortLabel}·{formMeta.name}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  retroSfx.select();
-                  setActiveOverlay('evolution');
-                }}
-                className={`min-h-[28px] px-2 py-0.5 text-xs flex items-center gap-1 whitespace-nowrap ${
-                  evoReady ? 'rpg-btn-amber rpg-btn-guide' : 'rpg-btn'
-                }`}
-              >
-                <PixelIconCanvas icon="evo" pixelSize={2} className="w-3.5 h-3.5" />
-                <span>{evoReady ? '進化可！' : '進化'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  retroSfx.select();
-                  setActiveOverlay('detail');
-                }}
-                className="min-h-[28px] px-2 py-0.5 text-xs rpg-btn whitespace-nowrap"
-              >
-                くわしく
-              </button>
-            </div>
-          </div>
+          <PartnerSummaryStrip
+            name={partner.name}
+            stageShortLabel={stageMeta.shortLabel}
+            formName={formMeta.name}
+            evoReady={evoReady}
+            isGrandChampion={isGrandChampion}
+            onOpenEvolution={handleOpenEvolution}
+            onOpenDetail={handleOpenDetail}
+          />
         </main>
 
-        {/* 4. Bottom Panel: 5 State Icons + 8 Care/Walk/Home Action Buttons (4x2 Grid) */}
+        {/* 4. Bottom Panel: Memoized 5 State Icons + Memoized 4x2 Action Deck */}
         <section
           className="rpg-window p-1.5 shrink-0 space-y-1.5"
           aria-label="状態と行動メニュー"
         >
-          <div className="grid grid-cols-5 gap-1">
-            <StateMetricCell
-              icon="hungry"
-              label="空腹"
-              value={hungerVal}
-              barPct={hungerVal}
-              barColor={
-                hungerVal <= 35 ? '#ff6b6b' : hungerVal <= 55 ? '#f5b841' : '#79d679'
-              }
-              warn={hungerVal <= 38}
-            />
-            <StateMetricCell
-              icon={moodVal <= 38 ? 'gloomy' : 'heart'}
-              label="機嫌"
-              value={moodVal}
-              barPct={moodVal}
-              barColor={
-                moodVal <= 35 ? '#ff6b6b' : moodVal <= 55 ? '#f5b841' : '#ffb84d'
-              }
-              warn={moodVal <= 38}
-            />
-            <StateMetricCell
-              icon={cleanVal <= 38 ? 'dirty' : 'soap'}
-              label="清潔"
-              value={cleanVal}
-              barPct={cleanVal}
-              barColor={
-                cleanVal <= 35 ? '#ff6b6b' : cleanVal <= 55 ? '#f5b841' : '#6ecbff'
-              }
-              warn={cleanVal <= 38}
-            />
-            <StateMetricCell
-              icon="tired"
-              label="疲労"
-              value={fatigueVal}
-              barPct={fatigueVal}
-              barColor={
-                fatigueVal >= 70 ? '#ff6b6b' : fatigueVal >= 45 ? '#f5b841' : '#85db72'
-              }
-              warn={fatigueVal >= 65}
-            />
-            <StateMetricCell
-              icon="star"
-              label="絆"
-              value={bondVal}
-              barPct={Math.min(100, (bondVal / BOND_DISPLAY_CAP) * 100)}
-              barColor="#ff8cb8"
-              warn={false}
-            />
-          </div>
+          <StateMetricsBar
+            hungerVal={hungerVal}
+            moodVal={moodVal}
+            cleanVal={cleanVal}
+            fatigueVal={fatigueVal}
+            bondVal={bondVal}
+          />
 
-          <div className="grid grid-cols-4 gap-1">
-            <ActionDeckButton
-              icon="feed_meat"
-              label="餌"
-              subLabel={busy ? '行動中' : '4種類'}
-              disabled={busy}
-              highlighted={guide?.target === 'feed'}
-              onClick={() => {
-                retroSfx.select();
-                setActiveOverlay('feed');
-              }}
-            />
-
-            <ActionDeckButton
-              icon="train"
-              label="訓練"
-              subLabel={busy ? '行動中' : partner.isSick ? '病気中' : '能力&器具'}
-              disabled={busy || partner.isSick}
-              highlighted={guide?.target === 'train'}
-              onClick={() => {
-                retroSfx.select();
-                setActiveOverlay('train');
-              }}
-            />
-
-            <ActionDeckButton
-              icon="play"
-              label="遊び"
-              subLabel={busy ? '行動中' : partner.isSick ? '病気中' : '機嫌&絆'}
-              disabled={busy || partner.isSick}
-              highlighted={guide?.target === 'play'}
-              onClick={() => {
-                retroSfx.select();
-                setActiveOverlay('play');
-              }}
-            />
-
-            <ActionDeckButton
-              icon="walk"
-              label="おさんぽ"
-              subLabel={busy ? '行動中' : partner.isSick ? '病気中' : '探索&技'}
-              disabled={busy || partner.isSick}
-              highlighted={false}
-              onClick={handleOpenWalk}
-            />
-
-            <ActionDeckButton
-              icon="hand"
-              label="撫でる"
-              subLabel={
-                busy
-                  ? '行動中'
-                  : remainingPetBonuses > 0
-                    ? `あと${remainingPetBonuses}回`
-                    : '今日済♪'
-              }
-              disabled={busy}
-              highlighted={guide?.target === 'pet'}
-              onClick={() => handlePet()}
-            />
-
-            <ActionDeckButton
-              icon={partner.isSick ? 'medicine' : 'soap'}
-              label={partner.isSick ? 'くすり' : 'お世話'}
-              subLabel={busy ? '行動中' : partner.isSick ? '治す' : 'あらう'}
-              disabled={busy}
-              highlighted={guide?.target === 'care'}
-              variant={partner.isSick ? 'amber' : 'default'}
-              onClick={() => {
-                retroSfx.select();
-                if (partner.isSick) {
-                  handleCure();
-                } else {
-                  setActiveOverlay('care');
-                }
-              }}
-            />
-
-            <ActionDeckButton
-              icon="sleep"
-              label="休養"
-              subLabel={busy ? '行動中' : partner.fatigue <= 0 ? '元気' : '回復'}
-              disabled={busy || partner.fatigue <= 0}
-              highlighted={guide?.target === 'rest'}
-              onClick={handleRest}
-            />
-
-            <ActionDeckButton
-              icon="home"
-              label="おうち"
-              subLabel={
-                homePartners.length > 0
-                  ? `${homePartners.length}匹待機`
-                  : partner.stage === 'mature'
-                    ? '殿堂可！'
-                    : '殿堂入り'
-              }
-              disabled={false}
-              highlighted={false}
-              onClick={() => {
-                retroSfx.select();
-                setActiveOverlay('home');
-              }}
-            />
-          </div>
+          <ActionDeckGrid
+            busy={busy}
+            isSick={partner.isSick}
+            fatigueZero={partner.fatigue <= 0}
+            remainingPetBonuses={remainingPetBonuses}
+            guideTarget={guide?.target ?? 'none'}
+            homeCount={homePartners.length}
+            isMature={partner.stage === 'mature'}
+            onOpenFeed={handleOpenFeed}
+            onOpenTrain={handleOpenTrain}
+            onOpenPlay={handleOpenPlay}
+            onOpenWalk={handleOpenWalk}
+            onPet={handlePetButton}
+            onCareOrCure={handleCareOrCureButton}
+            onRest={handleRest}
+            onOpenHome={handleOpenHome}
+          />
         </section>
       </div>
 
-      {/* --- Modals & Overlays --- */}
-      {showOnboarding && (
-        <OnboardingModal
-          partnerName={partner.name}
-          onFinish={handleFinishOnboarding}
-        />
-      )}
+      {/* --- Lazy-Mounted Modals & Overlays (only loaded & mounted when opened) --- */}
+      <Suspense fallback={null}>
+        {showOnboarding && (
+          <OnboardingModal
+            partnerName={partner.name}
+            onFinish={handleFinishOnboarding}
+          />
+        )}
 
-      {activeOverlay === 'feed' && (
-        <FeedSheetModal
-          partner={partner}
-          coins={coins}
-          onFeed={handleFeed}
-          onClose={() => setActiveOverlay('none')}
-        />
-      )}
+        {activeOverlay === 'feed' && (
+          <FeedSheetModal
+            partner={partner}
+            coins={coins}
+            onFeed={handleFeed}
+            onClose={closeOverlay}
+          />
+        )}
 
-      {activeOverlay === 'train' && (
-        <TrainSheetModal
-          partner={partner}
-          coins={coins}
-          equipment={equipment}
-          onTrain={handleTrain}
-          onUpgradeEquipment={handleUpgradeEquipment}
-          onClose={() => setActiveOverlay('none')}
-        />
-      )}
+        {activeOverlay === 'train' && (
+          <TrainSheetModal
+            partner={partner}
+            coins={coins}
+            equipment={equipment}
+            onTrain={handleTrain}
+            onUpgradeEquipment={handleUpgradeEquipment}
+            onClose={closeOverlay}
+          />
+        )}
 
-      {activeOverlay === 'play' && (
-        <PlaySheetModal
-          partner={partner}
-          onPlay={handlePlay}
-          onClose={() => setActiveOverlay('none')}
-        />
-      )}
+        {activeOverlay === 'play' && (
+          <PlaySheetModal
+            partner={partner}
+            onPlay={handlePlay}
+            onClose={closeOverlay}
+          />
+        )}
 
-      {activeOverlay === 'care' && (
-        <CareSheetModal
-          partner={partner}
-          onWash={handleWash}
-          onCure={handleCure}
-          onClose={() => setActiveOverlay('none')}
-        />
-      )}
+        {activeOverlay === 'care' && (
+          <CareSheetModal
+            partner={partner}
+            onWash={handleWash}
+            onCure={handleCure}
+            onClose={closeOverlay}
+          />
+        )}
 
-      {activeOverlay === 'evolution' && (
-        <EvolutionModal
-          partner={partner}
-          onSetGoal={handleSetEvolutionGoal}
-          onEvolve={handleEvolvePartner}
-          onClose={() => setActiveOverlay('none')}
-        />
-      )}
+        {activeOverlay === 'evolution' && (
+          <EvolutionModal
+            partner={partner}
+            onSetGoal={handleSetEvolutionGoal}
+            onEvolve={handleEvolvePartner}
+            onClose={closeOverlay}
+          />
+        )}
 
-      {activeOverlay === 'ladder' && (
-        <LadderModal
-          ladderProgress={ladderProgress}
-          seasonTimeLeft={seasonTimeLeft}
-          rival={rival}
-          isGrandChampion={isGrandChampion}
-          legendCurrentStreak={legendCurrentStreak}
-          legendBestStreak={legendBestStreak}
-          onEnterTournamentNow={handleEnterTournamentEarly}
-          onStartLegendBattle={handleStartLegendBattle}
-          onMarkLetterRead={handleMarkRivalLetterRead}
-          onClose={() => setActiveOverlay('none')}
-        />
-      )}
+        {activeOverlay === 'ladder' && (
+          <LadderModal
+            ladderProgress={ladderProgress}
+            seasonTimeLeft={countdownSec}
+            rival={rival}
+            isGrandChampion={isGrandChampion}
+            legendCurrentStreak={legendCurrentStreak}
+            legendBestStreak={legendBestStreak}
+            onEnterTournamentNow={handleEnterTournamentEarly}
+            onStartLegendBattle={handleStartLegendBattle}
+            onMarkLetterRead={handleMarkRivalLetterRead}
+            onClose={closeOverlay}
+          />
+        )}
 
-      {activeOverlay === 'home' && (
-        <HomeModal
-          partner={partner}
-          homePartners={homePartners}
-          canSwitch={!activeBattle && !walkSession}
-          onArchiveAndHatchNew={handleArchiveAndHatchNew}
-          onSwapWithHomePartner={handleSwapWithHomePartner}
-          onOpenAlbum={() => setActiveOverlay('album')}
-          onClose={() => setActiveOverlay('none')}
-        />
-      )}
+        {activeOverlay === 'home' && (
+          <HomeModal
+            partner={partner}
+            homePartners={homePartners}
+            canSwitch={!activeBattle && !walkSession}
+            onArchiveAndHatchNew={handleArchiveAndHatchNew}
+            onSwapWithHomePartner={handleSwapWithHomePartner}
+            onOpenAlbum={handleOpenAlbum}
+            onClose={closeOverlay}
+          />
+        )}
 
-      {activeOverlay === 'album' && (
-        <AlbumModal
-          partner={partner}
-          homePartners={homePartners}
-          discoveredForms={discoveredForms}
-          onClose={() => setActiveOverlay('none')}
-        />
-      )}
+        {activeOverlay === 'album' && (
+          <AlbumModal
+            partner={partner}
+            homePartners={homePartners}
+            discoveredForms={discoveredForms}
+            onClose={closeOverlay}
+          />
+        )}
 
-      {activeOverlay === 'achievements' && (
-        <AchievementsModal
-          unlockedIds={unlockedAchievements}
-          featuredIds={featuredAchievements}
-          counters={statsCounters}
-          onToggleFeatured={handleToggleFeaturedAchievement}
-          onClose={() => setActiveOverlay('none')}
-        />
-      )}
+        {activeOverlay === 'achievements' && (
+          <AchievementsModal
+            unlockedIds={unlockedAchievements}
+            featuredIds={featuredAchievements}
+            counters={statsCounters}
+            onToggleFeatured={handleToggleFeaturedAchievement}
+            onClose={closeOverlay}
+          />
+        )}
 
-      {activeOverlay === 'shop' && (
-        <ShopModal
-          partner={partner}
-          coins={coins}
-          ownedDecorations={ownedDecorations}
-          placedDecorations={placedDecorations}
-          ownedAccessories={ownedAccessories}
-          onBuyDecoration={handleBuyDecoration}
-          onToggleDecoration={handleToggleDecoration}
-          onBuyAccessory={handleBuyAccessory}
-          onEquipAccessory={handleEquipAccessory}
-          onClose={() => setActiveOverlay('none')}
-        />
-      )}
+        {activeOverlay === 'shop' && (
+          <ShopModal
+            partner={partner}
+            coins={coins}
+            ownedDecorations={ownedDecorations}
+            placedDecorations={placedDecorations}
+            ownedAccessories={ownedAccessories}
+            onBuyDecoration={handleBuyDecoration}
+            onToggleDecoration={handleToggleDecoration}
+            onBuyAccessory={handleBuyAccessory}
+            onEquipAccessory={handleEquipAccessory}
+            onClose={closeOverlay}
+          />
+        )}
 
-      {activeOverlay === 'walk' && walkSession && !activeBattle && (
-        <WalkModal
-          partner={partner}
-          session={walkSession}
-          walkBestDepth={walkBestDepth}
-          onStepForward={handleWalkStepForward}
-          onReturnHome={handleCloseWalk}
-        />
-      )}
+        {activeOverlay === 'walk' && walkSession && !activeBattle && (
+          <WalkModal
+            partner={partner}
+            session={walkSession}
+            walkBestDepth={walkBestDepth}
+            onStepForward={handleWalkStepForward}
+            onReturnHome={handleCloseWalk}
+          />
+        )}
 
-      {activeOverlay === 'detail' && (
-        <MonsterDetailPanel
-          partner={partner}
-          currentDay={day}
-          ladderProgress={ladderProgress}
-          isGrandChampion={isGrandChampion}
-          championTitle={championTitle}
-          championClearedAt={championClearedAt}
-          rival={rival}
-          featuredAchievements={featuredAchievements}
-          legendBestStreak={legendBestStreak}
-          onRename={handleRenamePartner}
-          onOpenEvolution={() => setActiveOverlay('evolution')}
-          onOpenAchievements={() => setActiveOverlay('achievements')}
-          onOpenAlbum={() => setActiveOverlay('album')}
-          onClose={() => setActiveOverlay('none')}
-        />
-      )}
+        {activeOverlay === 'detail' && (
+          <MonsterDetailPanel
+            partner={partner}
+            currentDay={day}
+            ladderProgress={ladderProgress}
+            isGrandChampion={isGrandChampion}
+            championTitle={championTitle}
+            championClearedAt={championClearedAt}
+            rival={rival}
+            featuredAchievements={featuredAchievements}
+            legendBestStreak={legendBestStreak}
+            onRename={handleRenamePartner}
+            onOpenEvolution={handleOpenEvolution}
+            onOpenAchievements={handleOpenAchievements}
+            onOpenAlbum={handleOpenAlbum}
+            onClose={closeOverlay}
+          />
+        )}
 
-      {activeOverlay === 'settings' && (
-        <SettingsModal
-          currentSave={buildPayload()}
-          muted={muted}
-          onToggleMute={handleToggleMute}
-          onImportSave={handleImportSave}
-          onReturnToTitle={handleReturnToTitle}
-          onClose={() => setActiveOverlay('none')}
-        />
-      )}
+        {activeOverlay === 'settings' && (
+          <SettingsModal
+            currentSave={buildPayload()}
+            muted={muted}
+            onToggleMute={handleToggleMute}
+            onImportSave={handleImportSave}
+            onReturnToTitle={handleReturnToTitle}
+            onClose={closeOverlay}
+          />
+        )}
 
-      {pendingGrowthEvent && !activeBattle && !pendingChampionClear && (
-        <GrowthEventModal
-          partner={partner}
-          event={pendingGrowthEvent}
-          onConfirm={handleConfirmGrowthEvent}
-        />
-      )}
+        {pendingGrowthEvent && !activeBattle && !pendingChampionClear && (
+          <GrowthEventModal
+            partner={partner}
+            event={pendingGrowthEvent}
+            onConfirm={handleConfirmGrowthEvent}
+          />
+        )}
 
-      {pendingChampionClear && !activeBattle && (
-        <GrandChampionModal
-          partner={partner}
-          clearedAt={championClearedAt ?? formatTodayLabel()}
-          onContinuePlaying={handleConfirmChampionClear}
-        />
-      )}
+        {pendingChampionClear && !activeBattle && (
+          <GrandChampionModal
+            partner={partner}
+            clearedAt={championClearedAt ?? formatTodayLabel()}
+            onContinuePlaying={handleConfirmChampionClear}
+          />
+        )}
 
-      {activeBattle && (
-        <TournamentModal
-          battle={activeBattle}
-          partnerBond={partner.bond}
-          onStartBattle={handleStartBattleCommandPhase}
-          onSelectCommand={handleBattleCommand}
-          onSelectSkill={handleSelectBattleSkill}
-          onFinishBattle={handleFinishBattle}
-        />
-      )}
+        {activeBattle && (
+          <TournamentModal
+            battle={activeBattle}
+            partnerBond={partner.bond}
+            onStartBattle={handleStartBattleCommandPhase}
+            onSelectCommand={handleBattleCommand}
+            onSelectSkill={handleSelectBattleSkill}
+            onFinishBattle={handleFinishBattle}
+          />
+        )}
+      </Suspense>
     </div>
-  );
-}
-
-interface StateMetricCellProps {
-  icon: 'hungry' | 'heart' | 'gloomy' | 'soap' | 'dirty' | 'tired' | 'star';
-  label: string;
-  value: number;
-  barPct: number;
-  barColor: string;
-  warn: boolean;
-}
-
-function StateMetricCell({
-  icon,
-  label,
-  value,
-  barPct,
-  barColor,
-  warn,
-}: StateMetricCellProps) {
-  return (
-    <div
-      className={`px-1 py-0.5 border flex flex-col items-center gap-0.5 ${
-        warn ? 'bg-[#36201c] border-[#ff8c75]' : 'bg-[#1a1814] border-[#6e6450]'
-      }`}
-    >
-      <div className="flex items-center gap-0.5">
-        <PixelIconCanvas icon={icon} pixelSize={2} className="w-3 h-3" />
-        <span className="text-xs font-bold text-[#e8dfca] leading-none whitespace-nowrap">
-          {label}
-        </span>
-      </div>
-      <div className="text-sm font-extrabold text-[#fffbf0] leading-none tabular-nums">
-        {value}
-      </div>
-      <div className="w-full h-1.5 bg-[#100f0b] border border-[#423b30]">
-        <div
-          className="h-full transition-all"
-          style={{
-            width: `${Math.max(0, Math.min(100, barPct))}%`,
-            backgroundColor: barColor,
-          }}
-        />
-      </div>
-    </div>
-  );
-}
-
-interface ActionDeckButtonProps {
-  icon:
-    | 'feed_meat'
-    | 'train'
-    | 'play'
-    | 'walk'
-    | 'hand'
-    | 'soap'
-    | 'medicine'
-    | 'sleep'
-    | 'home';
-  label: string;
-  subLabel: string;
-  disabled: boolean;
-  highlighted: boolean;
-  variant?: 'default' | 'amber';
-  onClick: () => void;
-}
-
-function ActionDeckButton({
-  icon,
-  label,
-  subLabel,
-  disabled,
-  highlighted,
-  variant = 'default',
-  onClick,
-}: ActionDeckButtonProps) {
-  const baseClass = variant === 'amber' ? 'rpg-btn-amber' : 'rpg-btn';
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={`min-h-[44px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 ${baseClass} ${
-        highlighted && !disabled ? 'rpg-btn-guide' : ''
-      }`}
-    >
-      <div className="flex items-center gap-1">
-        <PixelIconCanvas icon={icon} pixelSize={2} className="w-3.5 h-3.5" />
-        <span className="text-xs sm:text-sm font-bold leading-none whitespace-nowrap">
-          {label}
-        </span>
-      </div>
-      <span className="text-xs text-[#e0d6bf] leading-none truncate max-w-full">
-        {subLabel}
-      </span>
-    </button>
   );
 }
 

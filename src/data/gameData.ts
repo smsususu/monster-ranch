@@ -1,6 +1,8 @@
 import type {
   BodyColorId,
+  BodyShapeId,
   EggColor,
+  ElementType,
   EquipmentLevels,
   FeedId,
   GrowthStage,
@@ -20,15 +22,15 @@ export const RANCH_WIDTH = 320;
 export const RANCH_HEIGHT = 200;
 
 export const RANCH_BOUNDS = {
-  minX: 38,
-  maxX: 282,
-  minY: 76,
-  maxY: 168,
+  minX: 64,
+  maxX: 256,
+  minY: 124,
+  maxY: 162,
 };
 
 export const FEED_TROUGH_POS = { x: 74, y: 80 };
 export const TRAIN_POST_POS = { x: 248, y: 82 };
-export const PLAY_AREA_POS = { x: 162, y: 124 };
+export const PLAY_AREA_POS = { x: 160, y: 144 };
 
 export const SEASON_DURATION_SECONDS = 180;
 export const DAY_DURATION_SECONDS = 30;
