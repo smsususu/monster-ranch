@@ -72,7 +72,7 @@ export function StartScreen({
         <div className="rpg-window p-3.5 sm:p-4 flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-hidden">
           <div className="text-center space-y-1 shrink-0">
             <h1 className="text-2xl sm:text-3xl text-[#ffd866] tracking-wider leading-tight">
-              モンスター牧場 きずな記
+              ぼくのモンスター牧場
             </h1>
             <p className="text-xs sm:text-sm text-[#e8dfca]">
               たまごから生まれた大切な相棒と、ずっと一緒に暮らす育成牧場

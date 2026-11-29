@@ -140,7 +140,7 @@ export function SettingsModal({
             <div className="rpg-subbox p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm sm:text-base text-[#ffd866]">
-                  データ書き出し（きずな記形式）
+                  データ書き出し（ぼくのモンスター牧場形式）
                 </h3>
                 <div className="flex items-center gap-1.5">
                   <button
