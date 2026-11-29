@@ -111,8 +111,10 @@ import {
 import { StartScreen } from './components/StartScreen';
 
 // Lazy-load secondary screens and all modals so they only load and mount when opened.
-const EggHatchScreen = lazy(() =>
-  import('./components/EggHatchScreen').then((m) => ({ default: m.EggHatchScreen }))
+const PartnerCustomizeScreen = lazy(() =>
+  import('./components/PartnerCustomizeScreen').then((m) => ({
+    default: m.PartnerCustomizeScreen,
+  }))
 );
 const FeedSheetModal = lazy(() =>
   import('./components/RanchActionSheets').then((m) => ({ default: m.FeedSheetModal }))
@@ -2043,15 +2045,10 @@ export function App() {
       const s = stateRef.current;
       const p = liveSimRef.current?.partner ?? s.partner;
       if (!p || !s.activeBattle || s.activeBattle.phase !== 'command') return;
-      if (command === 'attack') retroSfx.trainStart();
-      else if (command === 'skill') retroSfx.hatch();
-      else retroSfx.pet();
 
       const next = resolveBattleTurn(s.activeBattle, command, p, s.rival);
-      if (next.phase === 'victory') retroSfx.reveal(1);
-      else if (next.phase === 'defeat') retroSfx.rest();
 
-      // Hit-flash resets locally inside TournamentModal (no second App-level setState!)
+      // Battle VFX, HP interpolation, and synced SFX run locally inside TournamentModal
       setActiveBattle(next);
       scheduleSave({ activeBattle: next });
     },
@@ -2553,11 +2550,11 @@ export function App() {
     );
   }
 
-  // --- Screen 2: Egg Selection & Hatching ---
+  // --- Screen 2: Partner Customization ---
   if (screen === 'HATCH' || !partner) {
     return (
       <Suspense fallback={null}>
-        <EggHatchScreen
+        <PartnerCustomizeScreen
           onBack={() => {
             if (hatchMode === 'additional' && partner) {
               setHatchMode('fresh');

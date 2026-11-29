@@ -88,6 +88,7 @@ export function HomeModal({
                 <PartnerSpriteCanvas
                   formId={partner.formId}
                   bodyColor={partner.bodyColor}
+                  bodyShape={partner.bodyShape}
                   pattern={partner.pattern}
                   accessoryId={partner.equippedAccessory}
                   pose="happy1"
@@ -120,13 +121,13 @@ export function HomeModal({
                   className="w-full min-h-[42px] text-sm rpg-btn-amber"
                 >
                   {isMature
-                    ? '殿堂入りしておうちへ迎え、新しい卵を孵す'
-                    : 'いまの子をおうちで待たせて、新しい卵を孵す'}
+                    ? '殿堂入りしておうちへ迎え、新しいパートナーを作る'
+                    : 'いまの子をおうちで待たせて、新しいパートナーを作る'}
                 </button>
               ) : (
                 <div className="bg-[#33271a] border-2 border-[#ffd866] p-2.5 space-y-2">
                   <p className="text-xs text-[#fff4d4] leading-relaxed">
-                    <strong>{partner.name}</strong>の全記録（能力・絆・称号・思い出・大会履歴）をそのままおうちに保存して、新しい卵を孵します。いつでもまたパートナーに戻れます！
+                    <strong>{partner.name}</strong>の全記録（能力・絆・称号・思い出・大会履歴）をそのままおうちに保存して、新しいパートナーをカスタマイズして迎えます。いつでもまたパートナーに戻れます！
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -145,14 +146,14 @@ export function HomeModal({
                       }}
                       className="min-h-[38px] text-xs rpg-btn-primary"
                     >
-                      おうちへ迎えて孵化へ
+                      おうちへ迎えて作成へ
                     </button>
                   </div>
                 </div>
               )
             ) : (
               <div className="bg-[#1b1914] border border-[#5c5345] px-2.5 py-2 text-xs text-[#cfc5b0]">
-                成熟段階まで育てると、この子を殿堂入りさせておうちへ迎え、新しい卵を孵せるようになります。
+                成熟段階まで育てると、この子を殿堂入りさせておうちへ迎え、新しいパートナーも育てられるようになります。
               </div>
             )}
           </div>
@@ -183,6 +184,7 @@ export function HomeModal({
                         <PartnerSpriteCanvas
                           formId={hp.formId}
                           bodyColor={hp.bodyColor}
+                          bodyShape={hp.bodyShape}
                           pattern={hp.pattern}
                           accessoryId={hp.equippedAccessory}
                           pose="walk1"

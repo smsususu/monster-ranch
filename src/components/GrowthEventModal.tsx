@@ -71,6 +71,7 @@ export function GrowthEventModal({
                   <PartnerSpriteCanvas
                     formId={pulseTick === 0 ? event.fromForm : event.toForm}
                     bodyColor={partner.bodyColor}
+                    bodyShape={partner.bodyShape}
                     pattern={partner.pattern}
                     pose="happy1"
                     silhouette={pulseTick === 1}
@@ -87,6 +88,7 @@ export function GrowthEventModal({
                   <PartnerSpriteCanvas
                     formId={event.toForm}
                     bodyColor={partner.bodyColor}
+                    bodyShape={partner.bodyShape}
                     pattern={partner.pattern}
                     pose="happy1"
                     pixelSize={4}
@@ -171,6 +173,7 @@ export function GrowthEventModal({
                 <PartnerSpriteCanvas
                   formId={event.fromForm}
                   bodyColor={partner.bodyColor}
+                  bodyShape={partner.bodyShape}
                   pattern={partner.pattern}
                   pose="walk1"
                   pixelSize={2}
@@ -186,6 +189,7 @@ export function GrowthEventModal({
                 <PartnerSpriteCanvas
                   formId={event.toForm}
                   bodyColor={partner.bodyColor}
+                  bodyShape={partner.bodyShape}
                   pattern={partner.pattern}
                   pose="happy1"
                   pixelSize={3}

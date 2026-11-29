@@ -640,24 +640,24 @@ export const RanchCanvas = memo(function RanchCanvas({
         }
       }
 
-      // Archived home partners strolling gently in the upper background meadow
+      // Archived home partners strolling gently in the upper background meadow (small for depth)
       if (curHome.length > 0) {
         const visibleHome = curHome.slice(0, 6);
         for (let idx = 0; idx < visibleHome.length; idx++) {
           const hp = visibleHome[idx];
-          const laneY = 104 + (idx % 2) * 18;
+          const laneY = 92 + (idx % 2) * 14;
           const speed = 14 + (idx % 3) * 4;
           const span = 420;
           const phase = (nowSec * speed + idx * 95) % (span * 2);
           const goingRight = phase < span;
           const hx = Math.round(108 + (goingRight ? phase : span * 2 - phase));
-          const hy = laneY + Math.round(Math.sin(nowSec * 2.2 + idx * 1.7) * 3);
+          const hy = laneY + Math.round(Math.sin(nowSec * 2.2 + idx * 1.7) * 2);
           const hPose: SpritePose = Math.floor(nowSec * 2.4 + idx) % 2 === 0 ? 'walk1' : 'walk2';
 
-          ctx.fillStyle = 'rgba(32, 42, 26, 0.28)';
+          ctx.fillStyle = 'rgba(32, 42, 26, 0.26)';
           ctx.fillRect(hx - 11, hy + 26, 22, 6);
 
-          const hGrid = getPartnerSpriteGrid(hp.formId, hPose, hp.pattern);
+          const hGrid = getPartnerSpriteGrid(hp.formId, hPose, hp.pattern, hp.bodyShape ?? 'round');
           const hPal = getPartnerPalette(hp.bodyColor, hp.pattern, false, hp.formId);
           drawPixelSprite(ctx, hGrid, hPal, hx - 16, hy, 1, !goingRight);
           if (hp.equippedAccessory) {
@@ -668,25 +668,31 @@ export const RanchCanvas = memo(function RanchCanvas({
 
       const mx = Math.round(partner.x * RENDER_SCALE);
       const my = Math.round(partner.y * RENDER_SCALE);
-      const spriteDisplayPx = MONSTER_SPRITE_SIZE * 2;
+      const partnerPixelSize = 4;
+      const spriteDisplayPx = MONSTER_SPRITE_SIZE * partnerPixelSize;
 
-      // Ground shadow
+      // Ground shadow scaled for prominent 128x128 foreground partner
       ctx.fillStyle = 'rgba(32, 42, 26, 0.36)';
-      ctx.fillRect(mx - 22, my - 2, 44, 10);
-      ctx.fillRect(mx - 18, my - 4, 36, 14);
+      ctx.fillRect(mx - 42, my - 4, 84, 14);
+      ctx.fillRect(mx - 34, my - 7, 68, 20);
 
       const hopY =
         (partner.activity === 'training' || partner.activity === 'playing') &&
         partner.animFrame === 0
-          ? -6
+          ? -10
           : partner.activity === 'petting' && partner.animFrame === 1
-            ? -5
+            ? -8
             : partner.activity === 'walking' && partner.animFrame === 1
-              ? -2
+              ? -4
               : 0;
 
       const pose = getPartnerPose(partner);
-      const grid = getPartnerSpriteGrid(partner.formId, pose, partner.pattern);
+      const grid = getPartnerSpriteGrid(
+        partner.formId,
+        pose,
+        partner.pattern,
+        partner.bodyShape ?? 'round'
+      );
       const palette = getPartnerPalette(
         partner.bodyColor,
         partner.pattern,
@@ -694,14 +700,14 @@ export const RanchCanvas = memo(function RanchCanvas({
         partner.formId
       );
       const spriteDrawX = mx - spriteDisplayPx / 2;
-      const spriteDrawY = my - 56 + hopY;
+      const spriteDrawY = my - 114 + hopY;
       drawPixelSprite(
         ctx,
         grid,
         palette,
         spriteDrawX,
         spriteDrawY,
-        2,
+        partnerPixelSize,
         partner.facing === 'left'
       );
       if (partner.equippedAccessory) {
@@ -710,22 +716,22 @@ export const RanchCanvas = memo(function RanchCanvas({
           partner.equippedAccessory,
           spriteDrawX,
           spriteDrawY,
-          2,
+          partnerPixelSize,
           partner.facing === 'left'
         );
       }
 
       if (partner.activity === 'resting') {
-        const zY = my - 44 - (partner.animFrame === 1 ? 6 : 0);
-        const zX = mx + 26 + (partner.animFrame === 1 ? 4 : 0);
+        const zY = my - 92 - (partner.animFrame === 1 ? 8 : 0);
+        const zX = mx + 44 + (partner.animFrame === 1 ? 6 : 0);
         drawSleepBadge(ctx, zX, zY, partner.animFrame === 1 ? 'Z' : 'z');
       }
 
       if (partner.actionDuration > 0 && partner.activity !== 'petting') {
         const pct = Math.max(0, Math.min(1, partner.actionProgress / partner.actionDuration));
-        const barW = 54;
+        const barW = 76;
         const barX = mx - barW / 2;
-        const barY = my + 10;
+        const barY = my + 12;
         ctx.fillStyle = '#1b1712';
         ctx.fillRect(barX - 2, barY - 2, barW + 4, 10);
         ctx.fillStyle = '#3d372e';
@@ -766,10 +772,10 @@ export const RanchCanvas = memo(function RanchCanvas({
       }
 
       if (displayBubble !== 'none') {
-        drawSpeechBubble(ctx, mx, my - 58 + hopY, displayBubble, displayText);
+        drawSpeechBubble(ctx, mx, my - 116 + hopY, displayBubble, displayText);
       }
 
-      const labelY = partner.actionDuration > 0 && partner.activity !== 'petting' ? my + 24 : my + 12;
+      const labelY = partner.actionDuration > 0 && partner.activity !== 'petting' ? my + 26 : my + 14;
       drawSolidNameplate(ctx, mx, labelY, partner.name);
 
       // Cached foreground south fence & optional gate flower arch
@@ -836,8 +842,8 @@ export const RanchCanvas = memo(function RanchCanvas({
       const clickY = ((e.clientY - rect.top) / rect.height) * RANCH_HEIGHT;
 
       const dx = clickX - sim.partner.x;
-      const dy = clickY - (sim.partner.y - 12);
-      const hitPartner = Math.abs(dx) <= 28 && Math.abs(dy) <= 28;
+      const dy = clickY - (sim.partner.y - 26);
+      const hitPartner = Math.abs(dx) <= 44 && Math.abs(dy) <= 44;
       onTapRanch(clickX, clickY, hitPartner);
     },
     [liveSimRef, onTapRanch]

@@ -1,17 +1,23 @@
 import { DEFAULT_STATS_COUNTERS } from '../data/achievements';
 import { ACCESSORY_MAP, DECORATION_MAP } from '../data/customization';
 import {
+  BODY_SHAPES,
   DEFAULT_EQUIPMENT,
   DEFAULT_RIVAL_STATE,
+  ELEMENT_TYPES,
   INITIAL_COINS,
   MAX_BOND,
   PARTNER_FORMS,
+  RANCH_BOUNDS,
   SEASON_DURATION_SECONDS,
+  inferElementTypeFromLegacy,
 } from '../data/gameData';
 import type {
   AccessoryId,
   ActiveOverlay,
+  BodyShapeId,
   DecorationId,
+  ElementType,
   Partner,
   PartnerFormId,
   SaveGamePayload,
@@ -93,10 +99,40 @@ function hydratePartner(raw: Partner): Partner {
       ? (raw.equippedAccessory as AccessoryId)
       : null;
 
+  const bodyShape: BodyShapeId =
+    raw.bodyShape && raw.bodyShape in BODY_SHAPES ? raw.bodyShape : 'round';
+  const elementType: ElementType =
+    raw.elementType && raw.elementType in ELEMENT_TYPES
+      ? raw.elementType
+      : inferElementTypeFromLegacy(raw.eggColor, raw.bodyColor);
+
+  const clampedX =
+    typeof raw.x === 'number'
+      ? Math.max(RANCH_BOUNDS.minX, Math.min(RANCH_BOUNDS.maxX, raw.x))
+      : 160;
+  const clampedY =
+    typeof raw.y === 'number'
+      ? Math.max(RANCH_BOUNDS.minY, Math.min(RANCH_BOUNDS.maxY, raw.y))
+      : 146;
+  const clampedTargetX =
+    typeof raw.targetX === 'number'
+      ? Math.max(RANCH_BOUNDS.minX, Math.min(RANCH_BOUNDS.maxX, raw.targetX))
+      : clampedX;
+  const clampedTargetY =
+    typeof raw.targetY === 'number'
+      ? Math.max(RANCH_BOUNDS.minY, Math.min(RANCH_BOUNDS.maxY, raw.targetY))
+      : clampedY;
+
   return {
     ...raw,
     stage,
     formId,
+    bodyShape,
+    elementType,
+    x: clampedX,
+    y: clampedY,
+    targetX: clampedTargetX,
+    targetY: clampedTargetY,
     youthPath: raw.youthPath ?? formMeta.youthPath ?? null,
     matureStyle: raw.matureStyle ?? formMeta.matureStyle ?? null,
     evolutionGoal:

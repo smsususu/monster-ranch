@@ -41,6 +41,7 @@ const GroupPhotoLineup = function GroupPhotoLineup({
             <PartnerSpriteCanvas
               formId={m.formId}
               bodyColor={m.bodyColor}
+              bodyShape={m.bodyShape}
               pattern={m.pattern}
               accessoryId={m.equippedAccessory}
               pose={animTick === 0 ? 'happy1' : 'happy2'}
@@ -294,6 +295,7 @@ export function AlbumModal({
                             <PartnerSpriteCanvas
                               formId={formId}
                               bodyColor={ownerMatch?.bodyColor ?? partner.bodyColor}
+                              bodyShape={ownerMatch?.bodyShape ?? partner.bodyShape}
                               pattern={ownerMatch?.pattern ?? partner.pattern}
                               silhouette={!reached}
                               pose="walk1"

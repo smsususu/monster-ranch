@@ -38,6 +38,7 @@ export function GrandChampionModal({
               <PartnerSpriteCanvas
                 formId={partner.formId}
                 bodyColor={partner.bodyColor}
+                bodyShape={partner.bodyShape}
                 pattern={partner.pattern}
                 pose="happy1"
                 pixelSize={4}

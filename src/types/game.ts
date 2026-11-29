@@ -199,6 +199,8 @@ export interface Partner {
   dislikedTraining: StatKey;
   favoritePlay: PlayId;
   bodyColor: BodyColorId;
+  bodyShape?: BodyShapeId;
+  elementType?: ElementType;
   pattern: PatternId;
   isRarePattern: boolean;
   stats: PartnerStats;
@@ -274,6 +276,8 @@ export interface LadderTournamentDef {
   opponentAffinity: SkillAffinity;
   opponentForm: PartnerFormId;
   opponentColor: BodyColorId;
+  opponentShape?: BodyShapeId;
+  opponentElement?: ElementType;
   opponentPattern: PatternId;
   opponentSkillName: string;
   baseStats: PartnerStats;
@@ -290,6 +294,7 @@ export interface BattleCheerMember {
   name: string;
   formId: PartnerFormId;
   bodyColor: BodyColorId;
+  bodyShape?: BodyShapeId;
   pattern: PatternId;
   accessoryId: AccessoryId | null;
   line: string;
@@ -309,6 +314,8 @@ export interface BattleFighter {
   title: string;
   formId: PartnerFormId;
   bodyColor: BodyColorId;
+  bodyShape?: BodyShapeId;
+  elementType?: ElementType;
   pattern: PatternId;
   accessoryId?: AccessoryId | null;
   personality: PersonalityId;
@@ -326,6 +333,25 @@ export interface BattleFighter {
   enduredOnce: boolean;
 }
 
+export interface BattleTurnEvent {
+  id: string;
+  actor: 'player' | 'enemy';
+  command: BattleCommand;
+  skillName?: string;
+  element: BattleEffectElement;
+  damage?: number;
+  heal?: number;
+  isGreat?: boolean;
+  isWeak?: boolean;
+  isCrit?: boolean;
+  isEndured?: boolean;
+  playerHpBefore: number;
+  playerHpAfter: number;
+  enemyHpBefore: number;
+  enemyHpAfter: number;
+  logLine: string;
+}
+
 export interface BattleState {
   mode?: BattleMode;
   restriction?: BattleRestriction;
@@ -337,6 +363,8 @@ export interface BattleState {
   homeCheers?: BattleCheerMember[];
   homeCheerBondBonus?: number;
   usedSkillsInBattle?: Record<string, number>;
+  turnSequenceId?: number;
+  lastTurnEvents?: BattleTurnEvent[];
 
   season: number;
   tournament: LadderTournamentDef;

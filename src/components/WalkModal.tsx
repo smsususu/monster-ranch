@@ -28,6 +28,7 @@ const WalkPartnerAvatar = memo(function WalkPartnerAvatar({
       <PartnerSpriteCanvas
         formId={partner.formId}
         bodyColor={partner.bodyColor}
+        bodyShape={partner.bodyShape}
         pattern={partner.pattern}
         accessoryId={partner.equippedAccessory}
         pose={animTick === 0 ? 'walk1' : 'walk2'}

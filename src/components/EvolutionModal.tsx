@@ -72,6 +72,7 @@ export function EvolutionModal({
               <PartnerSpriteCanvas
                 formId={partner.formId}
                 bodyColor={partner.bodyColor}
+                bodyShape={partner.bodyShape}
                 pattern={partner.pattern}
                 pose="walk1"
                 pixelSize={2}
@@ -140,6 +141,7 @@ export function EvolutionModal({
                         <PartnerSpriteCanvas
                           formId={cand.form.id}
                           bodyColor={partner.bodyColor}
+                          bodyShape={partner.bodyShape}
                           pattern={partner.pattern}
                           pose="walk1"
                           silhouette={!cand.unlocked}
@@ -246,6 +248,7 @@ export function EvolutionModal({
                       <PartnerSpriteCanvas
                         formId={id}
                         bodyColor={partner.bodyColor}
+                        bodyShape={partner.bodyShape}
                         pattern="plain"
                         pose="walk1"
                         silhouette={true}

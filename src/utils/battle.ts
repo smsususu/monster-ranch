@@ -1,7 +1,9 @@
 import {
+  BODY_SHAPE_LIST,
   PARTNER_FORMS,
   PERSONALITY_META,
   getSkillMasteryLevel,
+  inferElementTypeFromLegacy,
 } from '../data/gameData';
 import {
   computeRivalScaledStats,
@@ -11,11 +13,15 @@ import {
 import type {
   BattleCheerMember,
   BattleCommand,
+  BattleEffectElement,
   BattleFighter,
   BattleMode,
   BattleRestriction,
   BattleSkillOption,
   BattleState,
+  BattleTurnEvent,
+  BodyShapeId,
+  ElementType,
   LadderTournamentDef,
   LearnedSkill,
   Partner,
@@ -25,6 +31,17 @@ import type {
 } from '../types/game';
 
 export const CHEER_BOND_COST = 15;
+
+function inferOpponentElement(tournament: LadderTournamentDef): ElementType {
+  if (tournament.opponentElement) return tournament.opponentElement;
+  return inferElementTypeFromLegacy(undefined, tournament.opponentColor);
+}
+
+function inferOpponentShape(tournament: LadderTournamentDef): BodyShapeId {
+  if (tournament.opponentShape) return tournament.opponentShape;
+  if (tournament.isRivalMatch) return 'spiky';
+  return BODY_SHAPE_LIST[Math.abs(tournament.index) % BODY_SHAPE_LIST.length];
+}
 
 export type CompatibilityLevel = 'great' | 'normal' | 'weak';
 
@@ -191,11 +208,18 @@ export function createBattleState(
     }
   }
 
+  const playerElement: ElementType =
+    partner.elementType ?? inferElementTypeFromLegacy(partner.eggColor, partner.bodyColor);
+  const enemyElement: ElementType = inferOpponentElement(tournament);
+  const enemyShape: BodyShapeId = inferOpponentShape(tournament);
+
   const player: BattleFighter = {
     name: partner.name,
     title: playerForm.name,
     formId: partner.formId,
     bodyColor: partner.bodyColor,
+    bodyShape: partner.bodyShape ?? 'round',
+    elementType: playerElement,
     pattern: partner.pattern,
     accessoryId: partner.equippedAccessory ?? null,
     personality: partner.personality,
@@ -218,6 +242,8 @@ export function createBattleState(
     title: tournament.opponentTitle,
     formId: enemyFormId,
     bodyColor: tournament.opponentColor,
+    bodyShape: enemyShape,
+    elementType: enemyElement,
     pattern: tournament.opponentPattern,
     accessoryId: null,
     personality: tournament.opponentPersonality,
@@ -240,6 +266,7 @@ export function createBattleState(
     name: hp.name,
     formId: hp.formId,
     bodyColor: hp.bodyColor,
+    bodyShape: hp.bodyShape ?? 'round',
     pattern: hp.pattern,
     accessoryId: hp.equippedAccessory ?? null,
     line: HOME_CHEER_LINES[(i + Math.floor(Math.random() * HOME_CHEER_LINES.length)) % HOME_CHEER_LINES.length],
@@ -285,6 +312,8 @@ export function createBattleState(
     season,
     tournament,
     turn: 1,
+    turnSequenceId: 0,
+    lastTurnEvents: [],
     player,
     enemy,
     battleBond: initialBattleBond,
@@ -296,11 +325,15 @@ export function createBattleState(
     playerHitFlash: false,
     enemyHitFlash: false,
     prize: tournament.prize,
-    bondBonus: 8 + homeCheerBondBonus,
+    bondBonus: 8 + homeCheerBonusSafe(homeCheerBondBonus),
     growthBonus: mode === 'walk' ? 14 : 24,
     encouragementLine: PERSONALITY_META[partner.personality].encouragementLine,
     rivalPostLine: null,
   };
+}
+
+function homeCheerBonusSafe(val: number): number {
+  return val;
 }
 
 export function selectPlayerBattleSkill(battle: BattleState, skillId: string): BattleState {
@@ -427,20 +460,53 @@ export function resolveBattleTurn(
 
   let playerHit = false;
   let enemyHit = false;
+  const turnEvents: BattleTurnEvent[] = [];
+
+  const inferSkillEffectElement = (
+    fighter: BattleFighter,
+    skillName?: string
+  ): BattleEffectElement => {
+    if (skillName) {
+      if (/[炎火熱焔バーンフレア]/.test(skillName)) return 'fire';
+      if (/[水波泡潮氷スプラッシュ]/.test(skillName)) return 'water';
+      if (/[草葉森花つるリーフ]/.test(skillName)) return 'grass';
+      if (/[雷電稲妻スパークサンダー]/.test(skillName)) return 'thunder';
+      if (/[岩土砂地クエイクストーン]/.test(skillName)) return 'earth';
+    }
+    return fighter.elementType ?? 'common';
+  };
 
   const runPlayerAction = () => {
     if (p.hp <= 0) return;
+    const pBefore = p.hp;
+    const eBefore = e.hp;
     if (effectivePlayerCmd === 'attack') {
       const { damage, crit } = calcNormalAttackDamage(p, e, highStakes);
       e.hp = Math.max(0, e.hp - damage);
       enemyHit = true;
-      turnLogs.push(
-        `${p.name}のこうげき！${crit ? 'かいしん！ ' : ''}${e.name}に${damage}ダメージ！`
-      );
+      const line = `${p.name}のこうげき！${crit ? 'かいしん！ ' : ''}${e.name}に${damage}ダメージ！`;
+      turnLogs.push(line);
+      turnEvents.push({
+        id: `ev_p_${battle.turn}_${turnEvents.length}`,
+        actor: 'player',
+        command: 'attack',
+        element: 'common',
+        damage,
+        isCrit: crit,
+        logLine: line,
+        playerHpBefore: pBefore,
+        playerHpAfter: p.hp,
+        enemyHpBefore: eBefore,
+        enemyHpAfter: e.hp,
+      });
     } else if (effectivePlayerCmd === 'skill' && p.skillUses > 0) {
       const activeSkill = p.skills?.find((s) => s.id === p.selectedSkillId);
       const skillName = activeSkill?.name ?? p.skillName;
       const skillPower = activeSkill?.power ?? playerForm.skillPower;
+      const isFormSignature = !activeSkill || activeSkill.id.startsWith('form_');
+      const effectEl: BattleEffectElement = isFormSignature
+        ? p.elementType ?? 'common'
+        : inferSkillEffectElement(p, skillName);
 
       p.skillUses -= 1;
       if (activeSkill) {
@@ -454,45 +520,111 @@ export function resolveBattleTurn(
       const { damage, compat } = calcSkillDamage(p, e, skillPower, masteryLv, highStakes);
       e.hp = Math.max(0, e.hp - damage);
       enemyHit = true;
-      turnLogs.push(
-        `${p.name}の「${skillName}」(${compat.symbol}${compat.label})！${damage}ダメージ！`
-      );
+      const line = `${p.name}の「${skillName}」(${compat.symbol}${compat.label})！${damage}ダメージ！`;
+      turnLogs.push(line);
+      turnEvents.push({
+        id: `ev_p_${battle.turn}_${turnEvents.length}`,
+        actor: 'player',
+        command: 'skill',
+        skillName,
+        element: effectEl,
+        damage,
+        isGreat: compat.level === 'great',
+        isWeak: compat.level === 'weak',
+        logLine: line,
+        playerHpBefore: pBefore,
+        playerHpAfter: p.hp,
+        enemyHpBefore: eBefore,
+        enemyHpAfter: e.hp,
+      });
     } else if (effectivePlayerCmd === 'cheer' && battleBond >= CHEER_BOND_COST) {
       battleBond -= CHEER_BOND_COST;
       const healPct = Math.min(0.45, 0.22 + partner.bond / 1400);
       const healAmt = Math.max(16, Math.round(p.maxHp * healPct));
       p.hp = Math.min(p.maxHp, p.hp + healAmt);
       p.braceActive = true;
-      turnLogs.push(
-        `きみのおうえん！${p.name}のHPが${healAmt}回復＆踏ん張りアップ！`
-      );
+      const line = `きみのおうえん！${p.name}のHPが${healAmt}回復＆踏ん張りアップ！`;
+      turnLogs.push(line);
+      turnEvents.push({
+        id: `ev_p_${battle.turn}_${turnEvents.length}`,
+        actor: 'player',
+        command: 'cheer',
+        element: 'common',
+        heal: healAmt,
+        logLine: line,
+        playerHpBefore: pBefore,
+        playerHpAfter: p.hp,
+        enemyHpBefore: eBefore,
+        enemyHpAfter: e.hp,
+      });
     } else {
       const { damage } = calcNormalAttackDamage(p, e, highStakes);
       e.hp = Math.max(0, e.hp - damage);
       enemyHit = true;
-      turnLogs.push(`${p.name}のこうげき！${e.name}に${damage}ダメージ！`);
+      const line = `${p.name}のこうげき！${e.name}に${damage}ダメージ！`;
+      turnLogs.push(line);
+      turnEvents.push({
+        id: `ev_p_${battle.turn}_${turnEvents.length}`,
+        actor: 'player',
+        command: 'attack',
+        element: 'common',
+        damage,
+        logLine: line,
+        playerHpBefore: pBefore,
+        playerHpAfter: p.hp,
+        enemyHpBefore: eBefore,
+        enemyHpAfter: e.hp,
+      });
     }
   };
 
   const runEnemyAction = () => {
     if (e.hp <= 0) return;
+    const pBefore = p.hp;
+    const eBefore = e.hp;
     if (enemyCommand === 'cheer') {
       const healAmt = Math.max(12, Math.round(e.maxHp * 0.22));
       e.hp = Math.min(e.maxHp, e.hp + healAmt);
-      turnLogs.push(`${e.name}は気合を入れ直した！HPが${healAmt}回復！`);
+      const line = `${e.name}は気合を入れ直した！HPが${healAmt}回復！`;
+      turnLogs.push(line);
+      turnEvents.push({
+        id: `ev_e_${battle.turn}_${turnEvents.length}`,
+        actor: 'enemy',
+        command: 'cheer',
+        element: 'common',
+        heal: healAmt,
+        logLine: line,
+        playerHpBefore: pBefore,
+        playerHpAfter: p.hp,
+        enemyHpBefore: eBefore,
+        enemyHpAfter: e.hp,
+      });
       return;
     }
 
     let dmg = 0;
     let msgPrefix = '';
+    let usedCommand: BattleCommand = 'attack';
+    let skillName: string | undefined;
+    let effectEl: BattleEffectElement = 'common';
+    let isGreat = false;
+    let isWeak = false;
+    let isCrit = false;
+
     if (enemyCommand === 'skill' && e.skillUses > 0) {
       e.skillUses -= 1;
       const { damage, compat } = calcSkillDamage(e, p, 1.38, 1, highStakes);
       dmg = damage;
+      usedCommand = 'skill';
+      skillName = e.skillName;
+      effectEl = inferSkillEffectElement(e, e.skillName);
+      isGreat = compat.level === 'great';
+      isWeak = compat.level === 'weak';
       msgPrefix = `${e.name}の「${e.skillName}」(${compat.symbol})！`;
     } else {
       const { damage, crit } = calcNormalAttackDamage(e, p, highStakes);
       dmg = damage;
+      isCrit = crit;
       msgPrefix = `${e.name}のこうげき！${crit ? 'きゅうしょ！ ' : ''}`;
     }
 
@@ -506,14 +638,49 @@ export function resolveBattleTurn(
         p.hp = 1;
         p.enduredOnce = true;
         p.braceActive = false;
-        turnLogs.push(`${msgPrefix}${dmg}ダメージ…だが、きずなの力で踏ん張った！（HP1）`);
+        const line = `${msgPrefix}${dmg}ダメージ…だが、きずなの力で踏ん張った！（HP1）`;
+        turnLogs.push(line);
+        turnEvents.push({
+          id: `ev_e_${battle.turn}_${turnEvents.length}`,
+          actor: 'enemy',
+          command: usedCommand,
+          skillName,
+          element: effectEl,
+          damage: dmg,
+          isGreat,
+          isWeak,
+          isCrit,
+          isEndured: true,
+          logLine: line,
+          playerHpBefore: pBefore,
+          playerHpAfter: p.hp,
+          enemyHpBefore: eBefore,
+          enemyHpAfter: e.hp,
+        });
         return;
       }
     }
 
     p.hp = Math.max(0, p.hp - dmg);
     p.braceActive = false;
-    turnLogs.push(`${msgPrefix}${p.name}に${dmg}ダメージ！`);
+    const line = `${msgPrefix}${p.name}に${dmg}ダメージ！`;
+    turnLogs.push(line);
+    turnEvents.push({
+      id: `ev_e_${battle.turn}_${turnEvents.length}`,
+      actor: 'enemy',
+      command: usedCommand,
+      skillName,
+      element: effectEl,
+      damage: dmg,
+      isGreat,
+      isWeak,
+      isCrit,
+      logLine: line,
+      playerHpBefore: pBefore,
+      playerHpAfter: p.hp,
+      enemyHpBefore: eBefore,
+      enemyHpAfter: e.hp,
+    });
   };
 
   if (playerFirst) {
@@ -598,6 +765,8 @@ export function resolveBattleTurn(
   return {
     ...battle,
     turn: nextPhase === 'command' ? battle.turn + 1 : battle.turn,
+    turnSequenceId: (battle.turnSequenceId ?? 0) + 1,
+    lastTurnEvents: turnEvents,
     player: p,
     enemy: e,
     battleBond,

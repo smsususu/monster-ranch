@@ -4,7 +4,8 @@ import { ACCESSORY_MAP } from '../data/customization';
 import {
   AFFINITY_LABELS,
   BODY_COLORS,
-  EGG_OPTION_MAP,
+  BODY_SHAPES,
+  ELEMENT_TYPES,
   FEED_OPTION_MAP,
   MAX_NAME_LENGTH,
   MAX_PETS_PER_DAY,
@@ -18,6 +19,7 @@ import {
   STAT_LABELS,
   getBondLevel,
   getSkillMasteryLevel,
+  inferElementTypeFromLegacy,
 } from '../data/gameData';
 import type { Partner, RivalState } from '../types/game';
 import { retroSfx } from '../utils/sound';
@@ -69,6 +71,11 @@ export function MonsterDetailPanel({
   const stageMeta = STAGE_META[partner.stage];
   const formMeta = PARTNER_FORMS[partner.formId] ?? PARTNER_FORMS.baby;
   const personalityMeta = PERSONALITY_META[partner.personality];
+  const shapeMeta = BODY_SHAPES[partner.bodyShape ?? 'round'];
+  const elemMeta =
+    ELEMENT_TYPES[
+      partner.elementType ?? inferElementTypeFromLegacy(partner.eggColor, partner.bodyColor)
+    ];
   const petsToday = partner.lastPetDay === currentDay ? partner.petCountToday : 0;
 
   const bondLv = getBondLevel(partner.bond);
@@ -208,6 +215,7 @@ export function MonsterDetailPanel({
               <PartnerSpriteCanvas
                 formId={partner.formId}
                 bodyColor={partner.bodyColor}
+                bodyShape={partner.bodyShape}
                 pattern={partner.pattern}
                 accessoryId={partner.equippedAccessory}
                 pose={partner.isSick ? 'sick1' : 'happy1'}
@@ -263,8 +271,12 @@ export function MonsterDetailPanel({
                   : 'なし'}
               </div>
 
-              <div className="text-xs text-[#dcd2bc] tabular-nums">
-                誕生日：{partner.hatchedAt} · {EGG_OPTION_MAP[partner.eggColor].name}
+              <div className="text-xs text-[#dcd2bc] tabular-nums flex items-center gap-1.5 flex-wrap">
+                <span>誕生日：{partner.hatchedAt}</span>
+                <span>·</span>
+                <span style={{ color: elemMeta.color }} className="font-bold">
+                  {elemMeta.label}
+                </span>
               </div>
 
               <div className="space-y-0.5 pt-0.5">
@@ -457,6 +469,16 @@ export function MonsterDetailPanel({
               <span className="font-bold text-[#ff9b85]">
                 {STAT_LABELS[partner.dislikedTraining]}
               </span>
+            </div>
+            <div className="flex justify-between gap-2 border-b border-[#3a342a] pb-1">
+              <span className="text-[#cfc5b0]">タイプ（属性）</span>
+              <span className="font-bold" style={{ color: elemMeta.color }}>
+                {elemMeta.label}（{elemMeta.skillFlavor}）
+              </span>
+            </div>
+            <div className="flex justify-between gap-2 border-b border-[#3a342a] pb-1">
+              <span className="text-[#cfc5b0]">体の形</span>
+              <span className="font-bold text-[#fffbf0]">{shapeMeta.label}</span>
             </div>
             <div className="flex justify-between gap-2">
               <span className="text-[#cfc5b0]">体の色・模様</span>

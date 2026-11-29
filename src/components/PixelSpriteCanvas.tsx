@@ -14,6 +14,7 @@ import {
 import type {
   AccessoryId,
   BodyColorId,
+  BodyShapeId,
   EggColor,
   PartnerFormId,
   PatternId,
@@ -24,6 +25,7 @@ interface PartnerSpriteCanvasProps {
   formId: PartnerFormId;
   bodyColor: BodyColorId;
   pattern: PatternId;
+  bodyShape?: BodyShapeId;
   accessoryId?: AccessoryId | null;
   pose?: SpritePose;
   isSick?: boolean;
@@ -37,6 +39,7 @@ export const PartnerSpriteCanvas = memo(function PartnerSpriteCanvas({
   formId,
   bodyColor,
   pattern,
+  bodyShape = 'round',
   accessoryId = null,
   pose = 'walk1',
   isSick = false,
@@ -56,7 +59,12 @@ export const PartnerSpriteCanvas = memo(function PartnerSpriteCanvas({
 
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, size, size);
-    const grid = getPartnerSpriteGrid(formId, pose, silhouette ? 'plain' : pattern);
+    const grid = getPartnerSpriteGrid(
+      formId,
+      pose,
+      silhouette ? 'plain' : pattern,
+      bodyShape
+    );
     const palette = silhouette
       ? getSilhouettePalette()
       : getPartnerPalette(bodyColor, pattern, isSick, formId);
@@ -68,6 +76,7 @@ export const PartnerSpriteCanvas = memo(function PartnerSpriteCanvas({
     formId,
     bodyColor,
     pattern,
+    bodyShape,
     accessoryId,
     pose,
     isSick,

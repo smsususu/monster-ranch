@@ -1,6 +1,7 @@
 import type {
   AccessoryId,
   BodyColorId,
+  BodyShapeId,
   BubbleIconType,
   DecorationId,
   EggColor,
@@ -295,7 +296,27 @@ function drawFace(
   }
 }
 
-function buildBabyPose(pose: SpritePose, pattern: PatternId): string[] {
+function roundedBox(
+  g: Grid,
+  cx: number,
+  cy: number,
+  halfW: number,
+  halfH: number,
+  ch: string
+): void {
+  const x0 = Math.round(cx - halfW);
+  const y0 = Math.round(cy - halfH);
+  const w = Math.round(halfW * 2);
+  const h = Math.round(halfH * 2);
+  rect(g, x0 + 1, y0, w - 2, h, ch);
+  rect(g, x0, y0 + 1, w, h - 2, ch);
+}
+
+function buildBabyPose(
+  pose: SpritePose,
+  pattern: PatternId,
+  bodyShape: BodyShapeId
+): string[] {
   const g = makeGrid();
   const f2 = pose.endsWith('2');
   const isSleep = pose === 'sleep1' || pose === 'sleep2';
@@ -307,27 +328,82 @@ function buildBabyPose(pose: SpritePose, pattern: PatternId): string[] {
   const cx = 16;
   const cy = 19 + bounceY;
 
-  px(g, cx - 1, cy - 9, 'D');
-  px(g, cx, cy - 10, 'D');
-  px(g, cx + 1, cy - 9, 'D');
-  px(g, cx, cy - 8, 'D');
-
-  if (!isSleep) {
-    const legShift = f2 ? 1 : 0;
-    ellipse(g, cx - 4 - legShift, cy + 7, 2.6, 1.8, 'B');
-    ellipse(g, cx + 4 + legShift, cy + 7, 2.6, 1.8, 'B');
+  // Shape-specific head/crown & back accents before body
+  if (bodyShape === 'spiky') {
+    triangle(g, cx - 3, cy - 6, cx, cy - 12, cx + 3, cy - 6, 'D');
+    triangle(g, cx - 8, cy - 3, cx - 12, cy - 7, cx - 5, cy - 6, 'D');
+    triangle(g, cx + 5, cy - 6, cx + 11, cy - 7, cx + 8, cy - 3, 'D');
+    triangle(g, cx - 8, cy + 1, cx - 12, cy + 2, cx - 7, cy + 4, 'B');
+  } else if (bodyShape === 'fluffy') {
+    ellipse(g, cx - 5, cy - 7, 3.6, 3.0, 'H');
+    ellipse(g, cx + 1, cy - 8, 4.0, 3.2, 'H');
+    ellipse(g, cx + 6, cy - 6, 3.4, 2.8, 'H');
+    ellipse(g, cx - 9, cy - 1, 3.4, 3.4, 'A');
+    ellipse(g, cx + 9, cy - 1, 3.4, 3.4, 'A');
+    ellipse(g, cx - 7, cy + 4, 3.4, 3.0, 'A');
+    ellipse(g, cx + 7, cy + 4, 3.4, 3.0, 'A');
+  } else if (bodyShape === 'square') {
+    rect(g, cx - 7, cy - 11, 4, 4, 'D');
+    rect(g, cx + 3, cy - 11, 4, 4, 'D');
+    rect(g, cx - 2, cy - 10, 4, 2, 'H');
+  } else {
+    // round: cute little top tuft + rounded ear nubs
+    ellipse(g, cx - 6, cy - 7, 2.6, 2.6, 'A');
+    ellipse(g, cx + 6, cy - 7, 2.6, 2.6, 'A');
+    px(g, cx - 1, cy - 9, 'D');
+    px(g, cx, cy - 10, 'D');
+    px(g, cx + 1, cy - 9, 'D');
+    px(g, cx, cy - 8, 'D');
   }
 
-  ellipse(g, cx, cy, isSleep ? 9.5 : 8.5, isSleep ? 6.5 : 7.5, 'A');
+  // Feet
+  if (!isSleep) {
+    const legShift = f2 ? 1 : 0;
+    if (bodyShape === 'square') {
+      rect(g, cx - 7 - legShift, cy + 6, 4, 4, 'B');
+      rect(g, cx + 3 + legShift, cy + 6, 4, 4, 'B');
+    } else {
+      ellipse(g, cx - 4 - legShift, cy + 7, 2.6, 1.8, 'B');
+      ellipse(g, cx + 4 + legShift, cy + 7, 2.6, 1.8, 'B');
+    }
+  }
+
+  // Main baby body silhouette
+  if (bodyShape === 'square') {
+    roundedBox(g, cx, cy, isSleep ? 9 : 8, isSleep ? 6 : 7, 'A');
+  } else if (bodyShape === 'fluffy') {
+    ellipse(g, cx, cy, isSleep ? 9.8 : 8.8, isSleep ? 6.8 : 7.8, 'A');
+  } else if (bodyShape === 'spiky') {
+    ellipse(g, cx, cy, isSleep ? 9.0 : 8.0, isSleep ? 6.2 : 7.2, 'A');
+    triangle(g, cx - 7, cy - 5, cx - 10, cy - 10, cx - 3, cy - 7, 'A');
+    triangle(g, cx + 3, cy - 7, cx + 10, cy - 10, cx + 7, cy - 5, 'A');
+  } else {
+    ellipse(g, cx, cy, isSleep ? 9.5 : 8.5, isSleep ? 6.5 : 7.5, 'A');
+  }
+
   applyPatternOverlay(g, pattern, cx, cy);
-  ellipse(g, cx + 1, cy + 3, 5.2, 3.6, 'C', new Set(['A', 'H', 'B', 'P', 'Q']));
+  if (bodyShape === 'square') {
+    rect(g, cx - 4, cy + 1, 9, 5, 'C');
+  } else {
+    ellipse(g, cx + 1, cy + 3, 5.2, 3.6, 'C', new Set(['A', 'H', 'B', 'P', 'Q']));
+  }
 
   if (isPlay || isHappy || isTrain) {
-    ellipse(g, cx - 8, cy - 2 + (f2 ? -1 : 1), 2, 1.6, 'A');
-    ellipse(g, cx + 8, cy - 2 + (f2 ? -1 : 1), 2, 1.6, 'A');
+    if (bodyShape === 'square') {
+      rect(g, cx - 10, cy - 3 + (f2 ? -1 : 1), 3, 3, 'A');
+      rect(g, cx + 7, cy - 3 + (f2 ? -1 : 1), 3, 3, 'A');
+    } else {
+      ellipse(g, cx - 8, cy - 2 + (f2 ? -1 : 1), 2, 1.6, 'A');
+      ellipse(g, cx + 8, cy - 2 + (f2 ? -1 : 1), 2, 1.6, 'A');
+    }
   } else if (!isSleep) {
-    ellipse(g, cx - 8, cy + 2, 1.8, 1.5, 'B');
-    ellipse(g, cx + 8, cy + 2, 1.8, 1.5, 'B');
+    if (bodyShape === 'square') {
+      rect(g, cx - 10, cy + 1, 3, 3, 'B');
+      rect(g, cx + 7, cy + 1, 3, 3, 'B');
+    } else {
+      ellipse(g, cx - 8, cy + 2, 1.8, 1.5, 'B');
+      ellipse(g, cx + 8, cy + 2, 1.8, 1.5, 'B');
+    }
   }
 
   applyBodyShading(g, cy + 1);
@@ -336,7 +412,11 @@ function buildBabyPose(pose: SpritePose, pattern: PatternId): string[] {
   return toStrings(g);
 }
 
-function buildChildPose(pose: SpritePose, pattern: PatternId): string[] {
+function buildChildPose(
+  pose: SpritePose,
+  pattern: PatternId,
+  bodyShape: BodyShapeId
+): string[] {
   const g = makeGrid();
   const f2 = pose.endsWith('2');
   const isSleep = pose === 'sleep1' || pose === 'sleep2';
@@ -348,17 +428,46 @@ function buildChildPose(pose: SpritePose, pattern: PatternId): string[] {
   const cx = 16;
   const cy = 18 + bounceY;
 
+  // Tail (shape-themed)
   const tailY = cy + 3 + (f2 ? -2 : 0);
-  ellipse(g, cx - 10, tailY, 3.2, 2.0, 'A');
-  ellipse(g, cx - 12, tailY - 1, 2.0, 1.6, 'D');
+  if (bodyShape === 'spiky') {
+    triangle(g, cx - 8, tailY + 1, cx - 15, tailY - 3, cx - 9, tailY - 2, 'D');
+  } else if (bodyShape === 'fluffy') {
+    ellipse(g, cx - 10, tailY, 3.8, 3.2, 'H');
+    ellipse(g, cx - 12, tailY - 2, 2.6, 2.4, 'C');
+  } else if (bodyShape === 'square') {
+    rect(g, cx - 13, tailY - 2, 5, 4, 'D');
+  } else {
+    ellipse(g, cx - 10, tailY, 3.2, 2.0, 'A');
+    ellipse(g, cx - 12, tailY - 1, 2.0, 1.6, 'D');
+  }
 
-  triangle(g, cx - 6, cy - 7, cx - 8, cy - 14 + (f2 ? 1 : 0), cx - 2, cy - 9, 'A');
-  triangle(g, cx + 2, cy - 9, cx + 6, cy - 14 + (f2 ? 1 : 0), cx + 7, cy - 7, 'A');
-  px(g, cx - 6, cy - 11 + (f2 ? 1 : 0), 'D');
-  px(g, cx + 5, cy - 11 + (f2 ? 1 : 0), 'D');
+  // Ears / Crest (shape-themed)
+  if (bodyShape === 'spiky') {
+    triangle(g, cx - 7, cy - 7, cx - 11, cy - 15 + (f2 ? 1 : 0), cx - 2, cy - 9, 'A');
+    triangle(g, cx + 2, cy - 9, cx + 9, cy - 15 + (f2 ? 1 : 0), cx + 8, cy - 7, 'A');
+    triangle(g, cx - 3, cy - 9, cx + 1, cy - 15, cx + 4, cy - 9, 'D');
+    triangle(g, cx - 9, cy + 1, cx - 13, cy - 2, cx - 8, cy - 2, 'D');
+  } else if (bodyShape === 'fluffy') {
+    ellipse(g, cx - 6, cy - 10 + (f2 ? 1 : 0), 3.4, 3.2, 'A');
+    ellipse(g, cx + 6, cy - 10 + (f2 ? 1 : 0), 3.4, 3.2, 'A');
+    ellipse(g, cx, cy - 10, 4.4, 2.8, 'H');
+    ellipse(g, cx - 8, cy + 2, 3.6, 3.4, 'H');
+    ellipse(g, cx + 7, cy + 2, 3.4, 3.2, 'H');
+  } else if (bodyShape === 'square') {
+    rect(g, cx - 8, cy - 14 + (f2 ? 1 : 0), 4, 6, 'A');
+    rect(g, cx + 4, cy - 14 + (f2 ? 1 : 0), 4, 6, 'A');
+    rect(g, cx - 7, cy - 13 + (f2 ? 1 : 0), 2, 3, 'D');
+    rect(g, cx + 5, cy - 13 + (f2 ? 1 : 0), 2, 3, 'D');
+  } else {
+    triangle(g, cx - 6, cy - 7, cx - 8, cy - 14 + (f2 ? 1 : 0), cx - 2, cy - 9, 'A');
+    triangle(g, cx + 2, cy - 9, cx + 6, cy - 14 + (f2 ? 1 : 0), cx + 7, cy - 7, 'A');
+    px(g, cx - 6, cy - 11 + (f2 ? 1 : 0), 'D');
+    px(g, cx + 5, cy - 11 + (f2 ? 1 : 0), 'D');
+    triangle(g, cx - 2, cy - 10, cx, cy - 13, cx + 2, cy - 10, 'D');
+  }
 
-  triangle(g, cx - 2, cy - 10, cx, cy - 13, cx + 2, cy - 10, 'D');
-
+  // Legs
   if (!isSleep) {
     const step = f2 ? 2 : 0;
     rect(g, cx - 6 - step / 2, cy + 6, 4, 5, 'B');
@@ -367,17 +476,37 @@ function buildChildPose(pose: SpritePose, pattern: PatternId): string[] {
     rect(g, cx + 2 + step / 2, cy + 10, 4, 1, 'D');
   }
 
-  ellipse(g, cx - 1, cy + 2, isSleep ? 9.5 : 8.2, isSleep ? 5.8 : 6.2, 'A');
-  ellipse(g, cx + 1, cy - 4, 7.6, 6.2, 'A');
+  // Torso & Head
+  if (bodyShape === 'square') {
+    roundedBox(g, cx - 1, cy + 2, isSleep ? 9 : 8, isSleep ? 5 : 6, 'A');
+    roundedBox(g, cx + 1, cy - 4, 7, 6, 'A');
+  } else if (bodyShape === 'fluffy') {
+    ellipse(g, cx - 1, cy + 2, isSleep ? 9.8 : 8.8, isSleep ? 6.2 : 6.6, 'A');
+    ellipse(g, cx + 1, cy - 4, 8.0, 6.4, 'A');
+  } else {
+    ellipse(g, cx - 1, cy + 2, isSleep ? 9.5 : 8.2, isSleep ? 5.8 : 6.2, 'A');
+    ellipse(g, cx + 1, cy - 4, 7.6, 6.2, 'A');
+  }
+
   applyPatternOverlay(g, pattern, cx - 1, cy + 1);
   ellipse(g, cx + 2, cy + 3, 4.8, 3.8, 'C', new Set(['A', 'H', 'B', 'P', 'Q']));
 
   if (isPlay || isHappy || isTrain) {
-    ellipse(g, cx - 8, cy - 1 + (f2 ? -2 : 0), 2.5, 1.8, 'A');
-    ellipse(g, cx + 9, cy - 2 + (f2 ? -2 : 0), 2.5, 1.8, 'A');
+    if (bodyShape === 'square') {
+      rect(g, cx - 10, cy - 2 + (f2 ? -2 : 0), 4, 3, 'A');
+      rect(g, cx + 7, cy - 3 + (f2 ? -2 : 0), 4, 3, 'A');
+    } else {
+      ellipse(g, cx - 8, cy - 1 + (f2 ? -2 : 0), 2.5, 1.8, 'A');
+      ellipse(g, cx + 9, cy - 2 + (f2 ? -2 : 0), 2.5, 1.8, 'A');
+    }
   } else if (!isSleep) {
-    ellipse(g, cx - 7, cy + 2, 2.2, 1.8, 'B');
-    ellipse(g, cx + 8, cy + 2, 2.2, 1.8, 'A');
+    if (bodyShape === 'square') {
+      rect(g, cx - 9, cy + 1, 3, 4, 'B');
+      rect(g, cx + 7, cy + 1, 3, 4, 'A');
+    } else {
+      ellipse(g, cx - 7, cy + 2, 2.2, 1.8, 'B');
+      ellipse(g, cx + 8, cy + 2, 2.2, 1.8, 'A');
+    }
   }
 
   applyBodyShading(g, cy + 2);
@@ -386,11 +515,12 @@ function buildChildPose(pose: SpritePose, pattern: PatternId): string[] {
   return toStrings(g);
 }
 
-// Unified builder for all 3 Youth Forms & 9 Mature Forms with distinct silhouettes!
+// Unified builder for all 3 Youth Forms & 9 Mature Forms with distinct silhouettes + inherited bodyShape!
 function buildEvolvedPose(
   formId: PartnerFormId,
   pose: SpritePose,
-  pattern: PatternId
+  pattern: PatternId,
+  bodyShape: BodyShapeId
 ): string[] {
   const g = makeGrid();
   const f2 = pose.endsWith('2');
@@ -412,80 +542,103 @@ function buildEvolvedPose(
 
   // --- Back Capes / Wings / Tails / Floating Orbs ---
   if (formId === 'hero' || formId === 'tactician' || formId === 'mage') {
-    // Flowing cape behind back
     const flutter = f2 ? -1 : 1;
     triangle(g, cx - 2, cy - 1, cx - 14, cy + 8 + flutter, cx - 4, cy + 10, 'D');
     triangle(g, cx - 3, cy, cx - 12, cy + 6 + flutter, cx - 5, cy + 8, 'F');
   } else if (formId === 'wind' || formId === 'star') {
-    // Feathered airy wing-plumes on back
     const flap = f2 ? -2 : 1;
     triangle(g, cx - 5, cy, cx - 15, cy - 6 + flap, cx - 9, cy + 4, 'H');
     triangle(g, cx - 6, cy + 1, cx - 13, cy - 2 + flap, cx - 9, cy + 5, 'D');
     ellipse(g, cx - 11, cy + 4 + (f2 ? -1 : 0), 3.6, 2.0, 'D');
   } else if (formId === 'sage') {
-    // Luminous floating halo & scarf ribbon
     ellipse(g, cx + 1, cy - 14 + (f2 ? -1 : 0), 6.2, 1.6, 'D');
     ellipse(g, cx + 1, cy - 14 + (f2 ? -1 : 0), 3.8, 0.8, '.');
     ellipse(g, cx - 11, cy + 2 + (f2 ? -2 : 0), 3.2, 1.8, 'D');
   } else {
-    // Dynamic tail (heavier for power, sleeker for speed)
     const tailLift = f2 ? -2 : 0;
-    ellipse(g, cx - 10, cy + 3 + tailLift, isPowerLine ? 4.8 : 4.2, isPowerLine ? 2.8 : 2.1, 'A');
-    ellipse(g, cx - 13, cy + tailLift, 2.8, 2.2, 'D');
-    if (isSpeedLine) {
+    if (bodyShape === 'fluffy') {
+      ellipse(g, cx - 10, cy + 3 + tailLift, 4.4, 3.4, 'H');
+      ellipse(g, cx - 13, cy + tailLift, 3.0, 2.8, 'C');
+    } else if (bodyShape === 'square') {
+      rect(g, cx - 14, cy + 1 + tailLift, 6, 4, 'D');
+    } else {
+      ellipse(g, cx - 10, cy + 3 + tailLift, isPowerLine ? 4.8 : 4.2, isPowerLine ? 2.8 : 2.1, 'A');
+      ellipse(g, cx - 13, cy + tailLift, 2.8, 2.2, 'D');
+    }
+    if (isSpeedLine || bodyShape === 'spiky') {
       triangle(g, cx - 12, cy + tailLift, cx - 15, cy - 4 + tailLift, cx - 10, cy - 1 + tailLift, 'D');
     }
   }
 
+  // Inherited bodyShape shoulder/back accents so evolved forms retain original character
+  if (bodyShape === 'spiky') {
+    triangle(g, cx - 7, cy - 1, cx - 13, cy - 4, cx - 7, cy + 3, 'D');
+    triangle(g, cx + 7, cy - 1, cx + 13, cy - 4, cx + 7, cy + 3, 'D');
+  } else if (bodyShape === 'fluffy') {
+    ellipse(g, cx - 8, cy + 1, 3.8, 3.6, 'H');
+    ellipse(g, cx + 8, cy + 1, 3.6, 3.4, 'H');
+    ellipse(g, cx - 5, cy - 9, 3.2, 2.6, 'H');
+    ellipse(g, cx + 7, cy - 9, 3.0, 2.4, 'H');
+  } else if (bodyShape === 'square') {
+    rect(g, cx - 11, cy - 2, 4, 5, 'B');
+    rect(g, cx + 7, cy - 2, 4, 5, 'A');
+  }
+
   // --- Head Silhouette: Horns / Ears / Hats / Crowns ---
   if (formId === 'mage') {
-    // Pointed wizard hat silhouette
     triangle(g, cx - 8, cy - 8, cx + 1, cy - 16, cx + 9, cy - 8, 'D');
     rect(g, cx - 9, cy - 9, 19, 2, 'D');
     rect(g, cx - 5, cy - 10, 11, 1, 'F');
-    // Floating arcane orb beside head
     ellipse(g, cx - 11, cy - 8 + (f2 ? -1 : 1), 2.3, 2.3, 'Q');
     px(g, cx - 11, cy - 9 + (f2 ? -1 : 1), 'W');
   } else if (formId === 'guardian') {
-    // Thick armored battle horns & helmet crest
     triangle(g, cx - 7, cy - 7, cx - 11, cy - 15, cx - 2, cy - 10, 'D');
     triangle(g, cx + 4, cy - 10, cx + 11, cy - 15, cx + 8, cy - 7, 'D');
     rect(g, cx - 5, cy - 12, 12, 3, 'D');
     px(g, cx + 1, cy - 13, 'W');
   } else if (formId === 'hero') {
-    // Heroic V-crest + swept ears
     triangle(g, cx - 6, cy - 8, cx - 10, cy - 15, cx - 2, cy - 10, 'A');
     triangle(g, cx + 3, cy - 10, cx + 10, cy - 15, cx + 7, cy - 8, 'A');
     triangle(g, cx - 3, cy - 10, cx + 1, cy - 16, cx + 5, cy - 10, 'D');
     px(g, cx + 1, cy - 13, 'W');
   } else if (formId === 'star') {
-    // Starlight crown crest
     triangle(g, cx - 5, cy - 9, cx - 7, cy - 15, cx - 2, cy - 10, 'D');
     triangle(g, cx - 2, cy - 10, cx + 1, cy - 16, cx + 4, cy - 10, 'D');
     triangle(g, cx + 3, cy - 10, cx + 8, cy - 15, cx + 6, cy - 9, 'D');
     px(g, cx + 1, cy - 13, 'W');
   } else if (formId === 'runner_kai' || formId === 'youth_speed') {
-    // Swept aerodynamic jet-fin ears
     triangle(g, cx - 4, cy - 8, cx - 13, cy - 14, cx - 1, cy - 11, 'A');
     triangle(g, cx + 1, cy - 10, cx - 6, cy - 16, cx + 6, cy - 9, 'D');
   } else if (formId === 'tactician' || formId === 'youth_wit') {
-    // Scholar ears + forehead gem
     triangle(g, cx - 5, cy - 8, cx - 8, cy - 15, cx - 1, cy - 10, 'A');
     triangle(g, cx + 2, cy - 10, cx + 7, cy - 15, cx + 7, cy - 8, 'A');
     rect(g, cx - 1, cy - 11, 4, 2, 'Q');
     px(g, cx, cy - 11, 'W');
+  } else if (bodyShape === 'square') {
+    rect(g, cx - 8, cy - 15, 4, 7, 'A');
+    rect(g, cx + 5, cy - 15, 4, 7, 'A');
+    rect(g, cx - 7, cy - 14, 2, 4, 'D');
+    rect(g, cx + 6, cy - 14, 2, 4, 'D');
+  } else if (bodyShape === 'fluffy') {
+    ellipse(g, cx - 6, cy - 12, 3.4, 3.6, 'A');
+    ellipse(g, cx + 6, cy - 12, 3.4, 3.6, 'A');
+    ellipse(g, cx + 1, cy - 12, 4.2, 2.4, 'H');
   } else {
-    // Expressive tall ears (youth_power, buddy, wind, sage)
     triangle(g, cx - 6, cy - 8, cx - 9, cy - 16, cx - 1, cy - 10, 'A');
     triangle(g, cx + 2, cy - 10, cx + 8, cy - 16, cx + 7, cy - 8, 'A');
     triangle(g, cx - 6, cy - 10, cx - 8, cy - 14, cx - 3, cy - 10, 'D');
     triangle(g, cx + 3, cy - 10, cx + 7, cy - 14, cx + 6, cy - 10, 'D');
   }
 
+  // Extra spiky crown fin if spiky shape on non-hat forms
+  if (bodyShape === 'spiky' && formId !== 'mage') {
+    triangle(g, cx - 2, cy - 10, cx + 1, cy - 16, cx + 4, cy - 10, 'D');
+  }
+
   // --- Legs ---
   if (!isSleep) {
     const stride = f2 ? 2 : 0;
-    const legW = formId === 'guardian' || formId === 'youth_power' ? 5 : 4;
+    const legW = formId === 'guardian' || formId === 'youth_power' || bodyShape === 'square' ? 5 : 4;
     rect(g, cx - 6 - stride / 2, cy + 7, legW, 6, 'B');
     rect(g, cx + 2 + stride / 2, cy + 7, legW, 6, 'A');
     rect(g, cx - 7 - stride / 2, cy + 11, legW + 1, 2, 'D');
@@ -495,24 +648,29 @@ function buildEvolvedPose(
   // --- Torso & Head ---
   const torsoRx = isPowerLine ? 9.5 : isSpeedLine ? 7.8 : 8.4;
   const torsoRy = isPowerLine ? 7.2 : 6.4;
-  ellipse(g, cx - 1, cy + 3, isSleep ? 10 : torsoRx, isSleep ? 5.8 : torsoRy, 'A');
-  ellipse(g, cx + 1, cy - 5, isPowerLine ? 8.2 : 7.5, 6.2, 'A');
+  if (bodyShape === 'square') {
+    roundedBox(g, cx - 1, cy + 3, isSleep ? 9 : Math.round(torsoRx), isSleep ? 5 : Math.round(torsoRy), 'A');
+    roundedBox(g, cx + 1, cy - 5, isPowerLine ? 8 : 7, 6, 'A');
+  } else if (bodyShape === 'fluffy') {
+    ellipse(g, cx - 1, cy + 3, isSleep ? 10.4 : torsoRx + 0.8, isSleep ? 6.2 : torsoRy + 0.6, 'A');
+    ellipse(g, cx + 1, cy - 5, (isPowerLine ? 8.4 : 7.8) + 0.4, 6.4, 'A');
+  } else {
+    ellipse(g, cx - 1, cy + 3, isSleep ? 10 : torsoRx, isSleep ? 5.8 : torsoRy, 'A');
+    ellipse(g, cx + 1, cy - 5, isPowerLine ? 8.2 : 7.5, 6.2, 'A');
+  }
 
   applyPatternOverlay(g, pattern, cx - 1, cy + 2);
 
   // Chest / Shoulder armor / Fluffy ruff / Scarf
   if (formId === 'guardian') {
-    // Heavy shoulder pauldrons & chest shield
     ellipse(g, cx - 8, cy + 1, 3.6, 3.0, 'D');
     ellipse(g, cx + 9, cy + 1, 3.6, 3.0, 'D');
     rect(g, cx - 2, cy + 1, 7, 6, 'D');
     rect(g, cx, cy + 2, 3, 4, 'W');
-  } else if (formId === 'buddy' || formId === 'sage') {
-    // Warm fluffy collar
+  } else if (formId === 'buddy' || formId === 'sage' || bodyShape === 'fluffy') {
     ellipse(g, cx + 1, cy, 7.2, 2.8, 'C');
     ellipse(g, cx + 1, cy + 1, 5.2, 1.8, 'D');
   } else if (formId === 'runner_kai' || formId === 'hero') {
-    // Sleek chest emblem / scarf
     ellipse(g, cx + 1, cy, 6.2, 2.2, 'D');
     px(g, cx + 2, cy + 1, 'W');
   } else {
@@ -525,14 +683,24 @@ function buildEvolvedPose(
   // --- Arms ---
   const armSize = isPowerLine ? 3.2 : 2.6;
   if (isPlay || isHappy || isTrain) {
-    ellipse(g, cx - 9, cy - 1 + (f2 ? -2 : 0), armSize, 2.1, 'A');
-    ellipse(g, cx + 9, cy - 2 + (f2 ? -2 : 0), armSize, 2.1, 'A');
+    if (bodyShape === 'square') {
+      rect(g, cx - 12, cy - 3 + (f2 ? -2 : 0), 4, 4, 'A');
+      rect(g, cx + 8, cy - 4 + (f2 ? -2 : 0), 4, 4, 'A');
+    } else {
+      ellipse(g, cx - 9, cy - 1 + (f2 ? -2 : 0), armSize, 2.1, 'A');
+      ellipse(g, cx + 9, cy - 2 + (f2 ? -2 : 0), armSize, 2.1, 'A');
+    }
     if (isPowerLine || formId === 'runner_kai') {
       px(g, cx + 11, cy - 2 + (f2 ? -2 : 0), 'D');
     }
   } else if (!isSleep) {
-    ellipse(g, cx - 8, cy + 2, armSize - 0.3, 2.1, 'B');
-    ellipse(g, cx + 8, cy + 2, armSize - 0.3, 2.1, 'A');
+    if (bodyShape === 'square') {
+      rect(g, cx - 11, cy + 1, 4, 4, 'B');
+      rect(g, cx + 7, cy + 1, 4, 4, 'A');
+    } else {
+      ellipse(g, cx - 8, cy + 2, armSize - 0.3, 2.1, 'B');
+      ellipse(g, cx + 8, cy + 2, armSize - 0.3, 2.1, 'A');
+    }
   }
 
   // Extra sparkle orbit for star / wit mature forms
@@ -557,19 +725,20 @@ const SPRITE_CACHE = new Map<string, string[]>();
 export function getPartnerSpriteGrid(
   formId: PartnerFormId,
   pose: SpritePose,
-  pattern: PatternId
+  pattern: PatternId,
+  bodyShape: BodyShapeId = 'round'
 ): string[] {
-  const key = `${formId}:${pose}:${pattern}`;
+  const key = `${formId}:${pose}:${pattern}:${bodyShape}`;
   const cached = SPRITE_CACHE.get(key);
   if (cached) return cached;
 
   let grid: string[];
   if (formId === 'baby') {
-    grid = buildBabyPose(pose, pattern);
+    grid = buildBabyPose(pose, pattern, bodyShape);
   } else if (formId === 'child') {
-    grid = buildChildPose(pose, pattern);
+    grid = buildChildPose(pose, pattern, bodyShape);
   } else {
-    grid = buildEvolvedPose(formId, pose, pattern);
+    grid = buildEvolvedPose(formId, pose, pattern, bodyShape);
   }
   SPRITE_CACHE.set(key, grid);
   return grid;

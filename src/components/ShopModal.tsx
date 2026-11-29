@@ -78,6 +78,7 @@ export function ShopModal({
                 <PartnerSpriteCanvas
                   formId={partner.formId}
                   bodyColor={partner.bodyColor}
+                  bodyShape={partner.bodyShape}
                   pattern={partner.pattern}
                   accessoryId={partner.equippedAccessory}
                   pose="happy1"
@@ -162,6 +163,7 @@ export function ShopModal({
                         <PartnerSpriteCanvas
                           formId={partner.formId}
                           bodyColor={partner.bodyColor}
+                          bodyShape={partner.bodyShape}
                           pattern={partner.pattern}
                           accessoryId={acc.id}
                           pose="walk1"

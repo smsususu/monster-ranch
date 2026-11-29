@@ -946,20 +946,160 @@ export const BODY_COLORS: Record<BodyColorId, BodyColorMeta> = {
 
 export const BODY_COLOR_LIST = Object.keys(BODY_COLORS) as BodyColorId[];
 
+export interface BodyShapeMeta {
+  id: BodyShapeId;
+  label: string;
+  shortLabel: string;
+  summary: string;
+}
+
+export const BODY_SHAPES: Record<BodyShapeId, BodyShapeMeta> = {
+  round: {
+    id: 'round',
+    label: 'まる型',
+    shortLabel: 'まる',
+    summary: 'ころんと丸みのあるやさしいシルエット',
+  },
+  spiky: {
+    id: 'spiky',
+    label: 'とげ型',
+    shortLabel: 'とげ',
+    summary: 'ツンとしたトゲやツノが映えるクール系',
+  },
+  fluffy: {
+    id: 'fluffy',
+    label: 'ほわほわ型',
+    shortLabel: 'ほわほわ',
+    summary: '雲のようにふっくらもこもこな癒やし系',
+  },
+  square: {
+    id: 'square',
+    label: 'かく型',
+    shortLabel: 'かく',
+    summary: 'しっかり角ばった頼もしいブロック系',
+  },
+};
+
+export const BODY_SHAPE_LIST: BodyShapeId[] = ['round', 'spiky', 'fluffy', 'square'];
+
+export interface ElementTypeMeta {
+  id: ElementType;
+  label: string;
+  shortLabel: string;
+  color: string;
+  bgColor: string;
+  preferredFeed: FeedId;
+  feedHint: string;
+  eggColor: EggColor;
+  skillFlavor: string;
+  statBoost: Partial<Record<StatKey, number>>;
+}
+
+export const ELEMENT_TYPES: Record<ElementType, ElementTypeMeta> = {
+  fire: {
+    id: 'fire',
+    label: '火タイプ',
+    shortLabel: '火',
+    color: '#ff8a66',
+    bgColor: '#4d231b',
+    preferredFeed: 'meat',
+    feedHint: '肉系が好きになりやすい',
+    eggColor: 'red',
+    skillFlavor: '炎エフェクト',
+    statBoost: { power: 2 },
+  },
+  water: {
+    id: 'water',
+    label: '水タイプ',
+    shortLabel: '水',
+    color: '#6ec8ff',
+    bgColor: '#1b354a',
+    preferredFeed: 'veggie',
+    feedHint: '野菜系が好きになりやすい',
+    eggColor: 'blue',
+    skillFlavor: '水しぶきエフェクト',
+    statBoost: { wit: 2 },
+  },
+  grass: {
+    id: 'grass',
+    label: '草タイプ',
+    shortLabel: '草',
+    color: '#88e06c',
+    bgColor: '#213d20',
+    preferredFeed: 'basic',
+    feedHint: '基本の餌が好きになりやすい',
+    eggColor: 'green',
+    skillFlavor: '舞う葉エフェクト',
+    statBoost: { tough: 2 },
+  },
+  thunder: {
+    id: 'thunder',
+    label: '雷タイプ',
+    shortLabel: '雷',
+    color: '#ffe066',
+    bgColor: '#473915',
+    preferredFeed: 'sweet',
+    feedHint: '甘い系が好きになりやすい',
+    eggColor: 'yellow',
+    skillFlavor: '電撃エフェクト',
+    statBoost: { speed: 2 },
+  },
+  earth: {
+    id: 'earth',
+    label: '土タイプ',
+    shortLabel: '土',
+    color: '#d9a46c',
+    bgColor: '#3d2c1d',
+    preferredFeed: 'meat',
+    feedHint: '肉系や基本が好きになりやすい',
+    eggColor: 'green',
+    skillFlavor: '岩と土煙エフェクト',
+    statBoost: { tough: 1, power: 1 },
+  },
+};
+
+export const ELEMENT_TYPE_LIST: ElementType[] = ['fire', 'water', 'grass', 'thunder', 'earth'];
+
+export function inferElementTypeFromLegacy(
+  eggColor?: EggColor,
+  bodyColor?: BodyColorId
+): ElementType {
+  if (eggColor === 'red') return 'fire';
+  if (eggColor === 'blue') return 'water';
+  if (eggColor === 'yellow') return 'thunder';
+  if (eggColor === 'green') {
+    return bodyColor === 'cream' || bodyColor === 'apricot' ? 'earth' : 'grass';
+  }
+  if (bodyColor === 'coral' || bodyColor === 'apricot') return 'fire';
+  if (bodyColor === 'aqua' || bodyColor === 'lavender') return 'water';
+  if (bodyColor === 'sunny') return 'thunder';
+  if (bodyColor === 'cream') return 'earth';
+  return 'grass';
+}
+
 export interface PatternMeta {
   id: PatternId;
   label: string;
+  shortLabel: string;
   isRare: boolean;
 }
 
 export const PATTERN_META: Record<PatternId, PatternMeta> = {
-  plain: { id: 'plain', label: 'すべすべ無地', isRare: false },
-  spots: { id: 'spots', label: 'みずたま模様', isRare: false },
-  stripes: { id: 'stripes', label: 'しましま模様', isRare: false },
-  heart: { id: 'heart', label: 'ハート模様', isRare: false },
-  starlight: { id: 'starlight', label: 'ほしぞら模様', isRare: true },
-  rainbow: { id: 'rainbow', label: 'にじいろ模様', isRare: true },
+  plain: { id: 'plain', label: 'すべすべ無地', shortLabel: 'なし', isRare: false },
+  stripes: { id: 'stripes', label: 'しましま模様', shortLabel: 'しま', isRare: false },
+  spots: { id: 'spots', label: 'てんてん模様', shortLabel: 'てんてん', isRare: false },
+  starlight: { id: 'starlight', label: 'ほしぞら模様', shortLabel: 'ほし', isRare: false },
+  heart: { id: 'heart', label: 'ハート模様', shortLabel: 'ハート', isRare: false },
+  rainbow: { id: 'rainbow', label: 'にじいろ模様', shortLabel: 'にじ', isRare: true },
 };
+
+export const CUSTOM_PATTERN_LIST: PatternId[] = [
+  'plain',
+  'stripes',
+  'spots',
+  'starlight',
+  'heart',
+];
 
 export const RANDOM_PARTNER_NAMES = [
   'ぽこまる',

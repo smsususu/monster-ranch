@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import { EGG_OPTIONS, PARTNER_FORMS, STAGE_META } from '../data/gameData';
-import type { SaveGamePayload } from '../types/game';
 import {
-  EggSpriteCanvas,
-  PartnerSpriteCanvas,
-  PixelIconCanvas,
-} from './PixelSpriteCanvas';
+  BODY_SHAPES,
+  BODY_SHAPE_LIST,
+  PARTNER_FORMS,
+  STAGE_META,
+} from '../data/gameData';
+import type { BodyColorId, SaveGamePayload } from '../types/game';
+import { PartnerSpriteCanvas, PixelIconCanvas } from './PixelSpriteCanvas';
+
+const SHOWCASE_COLORS: BodyColorId[] = ['coral', 'aqua', 'sunny', 'mint'];
 
 interface StartScreenProps {
   savedGame: SaveGamePayload | null;
@@ -89,6 +92,7 @@ export function StartScreen({
                   <PartnerSpriteCanvas
                     formId={savedGame.partner.formId}
                     bodyColor={savedGame.partner.bodyColor}
+                    bodyShape={savedGame.partner.bodyShape}
                     pattern={savedGame.partner.pattern}
                     accessoryId={savedGame.partner.equippedAccessory}
                     pose={pose}
@@ -127,18 +131,24 @@ export function StartScreen({
             ) : (
               <>
                 <div className="grid grid-cols-4 gap-2 w-full justify-items-center py-1">
-                  {EGG_OPTIONS.map((egg, idx) => (
-                    <div key={egg.color} className="flex flex-col items-center gap-1">
-                      <EggSpriteCanvas
-                        eggColor={egg.color}
-                        phase={tick === idx ? 'wobble' : 'idle'}
+                  {BODY_SHAPE_LIST.map((shapeId, idx) => (
+                    <div key={shapeId} className="flex flex-col items-center gap-0.5">
+                      <PartnerSpriteCanvas
+                        formId="baby"
+                        bodyColor={SHOWCASE_COLORS[idx] ?? 'coral'}
+                        bodyShape={shapeId}
+                        pattern={idx === 1 ? 'stripes' : idx === 2 ? 'spots' : 'plain'}
+                        pose={tick === idx ? 'happy1' : pose}
                         pixelSize={2}
                       />
+                      <span className="text-[11px] text-[#e0d6bf]">
+                        {BODY_SHAPES[shapeId].shortLabel}
+                      </span>
                     </div>
                   ))}
                 </div>
                 <p className="text-xs text-[#e0d6bf] text-center">
-                  4つのたまごから1つを選んで、あなただけのパートナーを迎えよう
+                  形・色・模様・タイプ・性格をカスタマイズして、あなただけの相棒を育てよう
                 </p>
               </>
             )}
@@ -169,7 +179,7 @@ export function StartScreen({
                     onClick={onHatchNextEggFromTitle}
                     className="w-full min-h-[40px] px-4 py-1.5 text-xs sm:text-sm rpg-btn-amber"
                   >
-                    新しい卵を孵す（おうちの子を残して育成）
+                    新しいパートナーを作る（おうちの子を残して育成）
                   </button>
                 )}
 
@@ -211,7 +221,7 @@ export function StartScreen({
                 onClick={onStartNew}
                 className="w-full min-h-[50px] px-4 py-2 text-base sm:text-lg rpg-btn-primary rpg-btn-guide"
               >
-                たまごを選ぶ（新規スタート）
+                パートナーを作る（新規スタート）
               </button>
             )}
           </div>

@@ -1,13 +1,17 @@
 import {
   ACTION_DURATIONS,
   BODY_COLOR_LIST,
+  BODY_SHAPES,
+  BODY_SHAPE_LIST,
+  CUSTOM_PATTERN_LIST,
   EGG_OPTION_MAP,
+  ELEMENT_TYPES,
+  ELEMENT_TYPE_LIST,
   FEED_OPTION_MAP,
   FEED_TROUGH_POS,
   MAX_BOND,
   MAX_NAME_LENGTH,
   MAX_PETS_PER_DAY,
-  PARTNER_FORMS,
   PASSIVE_DECAY_FLOOR,
   PERSONALITY_LIST,
   PERSONALITY_META,
@@ -26,8 +30,10 @@ import {
 } from '../data/gameData';
 import type {
   BodyColorId,
+  BodyShapeId,
   CareRank,
   EggColor,
+  ElementType,
   EquipmentLevels,
   FeedId,
   FloatingText,
@@ -42,6 +48,7 @@ import type {
   StatKey,
   TrainingInterventionChoice,
 } from '../types/game';
+import { PARTNER_FORMS } from '../data/gameData';
 
 function randRange(min: number, max: number): number {
   return min + Math.random() * (max - min);
@@ -149,6 +156,162 @@ export function generatePartnerTraitsFromEgg(eggColor: EggColor): GeneratedPartn
   };
 }
 
+export interface PartnerCustomizeConfig {
+  bodyShape: BodyShapeId;
+  bodyColor: BodyColorId;
+  pattern: PatternId;
+  elementType: ElementType;
+  personality: PersonalityId | 'random';
+  name: string;
+}
+
+export function buildRandomCustomizeConfig(excludeName?: string): PartnerCustomizeConfig {
+  const bodyShape =
+    BODY_SHAPE_LIST[Math.floor(Math.random() * BODY_SHAPE_LIST.length)] ?? 'round';
+  const bodyColor =
+    BODY_COLOR_LIST[Math.floor(Math.random() * BODY_COLOR_LIST.length)] ?? 'coral';
+  const pattern =
+    CUSTOM_PATTERN_LIST[Math.floor(Math.random() * CUSTOM_PATTERN_LIST.length)] ?? 'plain';
+  const elementType =
+    ELEMENT_TYPE_LIST[Math.floor(Math.random() * ELEMENT_TYPE_LIST.length)] ?? 'fire';
+  const personality =
+    PERSONALITY_LIST[Math.floor(Math.random() * PERSONALITY_LIST.length)] ?? 'hardworking';
+
+  return {
+    bodyShape,
+    bodyColor,
+    pattern,
+    elementType,
+    personality,
+    name: pickRandomName(excludeName),
+  };
+}
+
+export function createCustomizedPartner(config: PartnerCustomizeConfig): Partner {
+  const finalName = sanitizePartnerName(config.name, pickRandomName());
+  const today = formatTodayLabel();
+  const elemMeta = ELEMENT_TYPES[config.elementType] ?? ELEMENT_TYPES.fire;
+  const shapeMeta = BODY_SHAPES[config.bodyShape] ?? BODY_SHAPES.round;
+
+  const resolvedPersonality: PersonalityId =
+    config.personality === 'random'
+      ? PERSONALITY_LIST[Math.floor(Math.random() * PERSONALITY_LIST.length)] ?? 'hardworking'
+      : config.personality;
+
+  // Favorite feed is guided by elementType (72% preferred feed, 28% fun surprise)
+  const allFeeds: FeedId[] = ['basic', 'meat', 'veggie', 'sweet'];
+  const favoriteFeed: FeedId =
+    Math.random() < 0.72
+      ? elemMeta.preferredFeed
+      : allFeeds[Math.floor(Math.random() * allFeeds.length)] ?? elemMeta.preferredFeed;
+
+  // Disliked training is subtly biased away from element's boosted stat
+  const boostedKeys = Object.keys(elemMeta.statBoost) as StatKey[];
+  const dislikeCandidates = STAT_KEYS.filter((k) => !boostedKeys.includes(k));
+  const dislikedTraining: StatKey =
+    dislikeCandidates[Math.floor(Math.random() * dislikeCandidates.length)] ??
+    STAT_KEYS[Math.floor(Math.random() * STAT_KEYS.length)] ??
+    'wit';
+
+  const playByPersonality: Record<PersonalityId, PlayId> = {
+    hardworking: 'ball',
+    laidback: 'blocks',
+    whimsical: 'blocks',
+    clingy: 'ball',
+    earnest: 'blocks',
+    playful: 'tag',
+  };
+  const favoritePlay: PlayId =
+    Math.random() < 0.65
+      ? playByPersonality[resolvedPersonality]
+      : PLAY_OPTIONS[Math.floor(Math.random() * PLAY_OPTIONS.length)]?.id ?? 'ball';
+
+  const stats: PartnerStats = {
+    speed: 8 + Math.floor(Math.random() * 3),
+    power: 8 + Math.floor(Math.random() * 3),
+    wit: 8 + Math.floor(Math.random() * 3),
+    charm: 8 + Math.floor(Math.random() * 3),
+    tough: 8 + Math.floor(Math.random() * 3),
+  };
+  for (const [k, amt] of Object.entries(elemMeta.statBoost) as [StatKey, number][]) {
+    stats[k] += amt;
+  }
+
+  return {
+    id: uid('partner'),
+    name: finalName,
+    eggColor: elemMeta.eggColor,
+    bodyShape: config.bodyShape,
+    elementType: config.elementType,
+    stage: 'baby',
+    formId: 'baby',
+    youthPath: null,
+    matureStyle: null,
+    evolutionGoal: null,
+    growthPoints: 0,
+    personality: resolvedPersonality,
+    favoriteFeed,
+    dislikedTraining,
+    favoritePlay,
+    bodyColor: config.bodyColor,
+    pattern: config.pattern,
+    isRarePattern: config.pattern === 'rainbow',
+    stats,
+    hunger: 82,
+    mood: 85,
+    cleanliness: 95,
+    fatigue: 5,
+    bond: 10,
+    isSick: false,
+    lowCleanSeconds: 0,
+    careScore: 84,
+    careRank: 'S',
+    petCountToday: 0,
+    lastPetDay: 0,
+    hatchedAt: today,
+
+    isHallOfFame: false,
+    archivedAt: null,
+    title: null,
+    equippedAccessory: null,
+    learnedSkills: [],
+    skillMastery: {},
+
+    x: 160,
+    y: 146,
+    targetX: 160,
+    targetY: 146,
+    facing: 'right',
+    activity: 'idle',
+    activeFeedId: null,
+    activeTrainStat: null,
+    activePlayId: null,
+    actionProgress: 0,
+    actionDuration: 0,
+    trainingIntervention: null,
+    animFrame: 0,
+    animTimer: 0,
+    idleTimer: 1.5,
+    bubble: 'heart',
+    bubbleText: 'よろしくね！',
+    bubbleTimer: 5,
+
+    memories: [
+      {
+        id: uid('mem'),
+        dateLabel: today,
+        season: 1,
+        day: 1,
+        title: 'パートナーと出会った日',
+        detail: `${shapeMeta.label}・${elemMeta.label}の「${finalName}」との牧場生活がはじまった！`,
+        category: 'hatch',
+        partnerName: finalName,
+      },
+    ],
+    tournamentHistory: [],
+  };
+}
+
 export function createPartnerFromTraits(
   traits: GeneratedPartnerTraits,
   chosenName: string
@@ -160,6 +323,15 @@ export function createPartnerFromTraits(
     id: uid('partner'),
     name: finalName,
     eggColor: traits.eggColor,
+    bodyShape: 'round',
+    elementType:
+      traits.eggColor === 'red'
+        ? 'fire'
+        : traits.eggColor === 'blue'
+          ? 'water'
+          : traits.eggColor === 'yellow'
+            ? 'thunder'
+            : 'grass',
     stage: 'baby',
     formId: 'baby',
     youthPath: null,
@@ -195,9 +367,9 @@ export function createPartnerFromTraits(
     skillMastery: {},
 
     x: 160,
-    y: 126,
+    y: 146,
     targetX: 160,
-    targetY: 126,
+    targetY: 146,
     facing: 'right',
     activity: 'idle',
     activeFeedId: null,
@@ -295,8 +467,8 @@ export function startFeedAction(partner: Partner, feedId: FeedId): Partner {
     trainingIntervention: null,
     actionProgress: 0,
     actionDuration: ACTION_DURATIONS.feed,
-    targetX: FEED_TROUGH_POS.x + randRange(-8, 12),
-    targetY: FEED_TROUGH_POS.y + randRange(16, 24),
+    targetX: clamp(FEED_TROUGH_POS.x + randRange(4, 24), RANCH_BOUNDS.minX, RANCH_BOUNDS.maxX),
+    targetY: clamp(RANCH_BOUNDS.minY + randRange(2, 12), RANCH_BOUNDS.minY, RANCH_BOUNDS.maxY),
     bubble: 'hungry',
     bubbleText: `${FEED_OPTION_MAP[feedId].shortName}だー！`,
     bubbleTimer: 3.5,
@@ -316,8 +488,8 @@ export function startTrainAction(partner: Partner, stat: StatKey): Partner {
     activePlayId: null,
     actionProgress: 0,
     actionDuration: ACTION_DURATIONS.train,
-    targetX: TRAIN_POST_POS.x + randRange(-14, 6),
-    targetY: TRAIN_POST_POS.y + randRange(16, 26),
+    targetX: clamp(TRAIN_POST_POS.x + randRange(-24, -4), RANCH_BOUNDS.minX, RANCH_BOUNDS.maxX),
+    targetY: clamp(RANCH_BOUNDS.minY + randRange(2, 14), RANCH_BOUNDS.minY, RANCH_BOUNDS.maxY),
     trainingIntervention: {
       shouldTrigger,
       triggerProgress,
@@ -365,7 +537,7 @@ export function applyTrainingIntervention(
     floatingText: {
       id: uid('ft'),
       x: partner.x,
-      y: partner.y - 34,
+      y: partner.y - 46,
       text: choice === 'push' ? '気合アップ！ 絆+3' : 'あんしん♪ 機嫌+6 絆+3',
       color: choice === 'push' ? '#ffd866' : '#8ef0c0',
       life: 0,
@@ -384,8 +556,8 @@ export function startPlayAction(partner: Partner, playId: PlayId): Partner {
     trainingIntervention: null,
     actionProgress: 0,
     actionDuration: ACTION_DURATIONS.play,
-    targetX: PLAY_AREA_POS.x + randRange(-26, 26),
-    targetY: PLAY_AREA_POS.y + randRange(-14, 18),
+    targetX: clamp(PLAY_AREA_POS.x + randRange(-36, 36), RANCH_BOUNDS.minX, RANCH_BOUNDS.maxX),
+    targetY: clamp(PLAY_AREA_POS.y + randRange(-12, 12), RANCH_BOUNDS.minY, RANCH_BOUNDS.maxY),
     bubble: 'play',
     bubbleText: `${PLAY_OPTION_MAP[playId].name}わーい！`,
     bubbleTimer: 3.5,
