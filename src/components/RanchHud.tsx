@@ -27,11 +27,13 @@ interface TopStatusBarProps {
   coins: number;
   countdownSec: number;
   speed: GameSpeed;
+  muted: boolean;
   isGrandChampion: boolean;
   hasUnreadRivalLetter: boolean;
   onEnterTournamentEarly: () => void;
   onOpenLadder: () => void;
   onCycleSpeed: () => void;
+  onToggleMute: () => void;
   onOpenSettings: () => void;
 }
 
@@ -41,11 +43,13 @@ export const TopStatusBar = memo(function TopStatusBar({
   coins,
   countdownSec,
   speed,
+  muted,
   isGrandChampion,
   hasUnreadRivalLetter,
   onEnterTournamentEarly,
   onOpenLadder,
   onCycleSpeed,
+  onToggleMute,
   onOpenSettings,
 }: TopStatusBarProps) {
   return (
@@ -98,8 +102,21 @@ export const TopStatusBar = memo(function TopStatusBar({
 
         <button
           type="button"
+          onClick={onToggleMute}
+          className={`min-h-[28px] px-1.5 py-0.5 text-xs flex items-center justify-center ${
+            muted ? 'rpg-btn opacity-80' : 'rpg-btn'
+          }`}
+          aria-label={muted ? '音声ミュートを解除' : '音声をミュート'}
+          aria-pressed={muted}
+          title={muted ? '音声：OFF（クリックでON）' : '音声：ON（クリックでミュート）'}
+        >
+          <PixelIconCanvas icon={muted ? 'sound_off' : 'sound_on'} pixelSize={2} />
+        </button>
+
+        <button
+          type="button"
           onClick={onOpenSettings}
-          className="min-h-[28px] px-2 py-0.5 text-xs rpg-btn flex items-center justify-center"
+          className="min-h-[28px] px-1.5 py-0.5 text-xs rpg-btn flex items-center justify-center"
           aria-label="設定・データ管理"
         >
           <PixelIconCanvas icon="gear" pixelSize={2} />

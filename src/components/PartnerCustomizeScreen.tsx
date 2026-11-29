@@ -23,6 +23,8 @@ import { retroSfx } from '../utils/sound';
 import { PartnerSpriteCanvas, PixelIconCanvas } from './PixelSpriteCanvas';
 
 interface PartnerCustomizeScreenProps {
+  muted: boolean;
+  onToggleMute: () => void;
   onComplete: (partner: Partner) => void;
   onBack: () => void;
 }
@@ -30,6 +32,8 @@ interface PartnerCustomizeScreenProps {
 type CustomizeTab = 'look' | 'trait';
 
 export function PartnerCustomizeScreen({
+  muted,
+  onToggleMute,
   onComplete,
   onBack,
 }: PartnerCustomizeScreenProps) {
@@ -112,13 +116,27 @@ export function PartnerCustomizeScreen({
               パートナーをカスタマイズ
             </h1>
           </div>
-          <button
-            type="button"
-            onClick={handleRandomizeAll}
-            className="min-h-[34px] px-2.5 py-1 text-xs rpg-btn-amber whitespace-nowrap"
-          >
-            おまかせ
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={handleRandomizeAll}
+              className="min-h-[34px] px-2.5 py-1 text-xs rpg-btn-amber whitespace-nowrap"
+            >
+              おまかせ
+            </button>
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className={`min-h-[34px] px-2 py-1 text-xs flex items-center justify-center ${
+                muted ? 'rpg-btn opacity-80' : 'rpg-btn'
+              }`}
+              aria-label={muted ? '音声ミュートを解除' : '音声をミュート'}
+              aria-pressed={muted}
+              title={muted ? '音声：OFF（クリックでON）' : '音声：ON（クリックでミュート）'}
+            >
+              <PixelIconCanvas icon={muted ? 'sound_off' : 'sound_on'} pixelSize={2} />
+            </button>
+          </div>
         </div>
 
         {/* Always-Visible Large Live Preview */}

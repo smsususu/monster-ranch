@@ -104,7 +104,7 @@ export function SettingsModal({
           <div className="rpg-subbox p-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-sm sm:text-base font-bold text-[#fffbf0]">
-                効果音・保存
+                サウンド（BGM・効果音）・保存
               </div>
               <div className="text-xs text-[#dcd2bc]">
                 お世話・訓練・大会ごとにブラウザ内へ即時保存されます
@@ -114,9 +114,11 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={onToggleMute}
-                className="min-h-[40px] px-3.5 py-1 text-xs sm:text-sm rpg-btn whitespace-nowrap"
+                className="min-h-[40px] px-3.5 py-1 text-xs sm:text-sm rpg-btn flex items-center gap-1.5 whitespace-nowrap"
+                aria-pressed={muted}
               >
-                {muted ? '効果音：OFF' : '効果音：ON'}
+                <PixelIconCanvas icon={muted ? 'sound_off' : 'sound_on'} pixelSize={2} />
+                <span>{muted ? 'サウンド：OFF' : 'サウンド：ON'}</span>
               </button>
               {onReturnToTitle && (
                 <button

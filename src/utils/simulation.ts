@@ -278,9 +278,9 @@ export function createCustomizedPartner(config: PartnerCustomizeConfig): Partner
     skillMastery: {},
 
     x: 160,
-    y: 252,
+    y: 124,
     targetX: 160,
-    targetY: 252,
+    targetY: 124,
     facing: 'right',
     activity: 'idle',
     activeFeedId: null,
@@ -367,9 +367,9 @@ export function createPartnerFromTraits(
     skillMastery: {},
 
     x: 160,
-    y: 252,
+    y: 124,
     targetX: 160,
-    targetY: 252,
+    targetY: 124,
     facing: 'right',
     activity: 'idle',
     activeFeedId: null,
@@ -468,7 +468,7 @@ export function startFeedAction(partner: Partner, feedId: FeedId): Partner {
     actionProgress: 0,
     actionDuration: ACTION_DURATIONS.feed,
     targetX: clamp(FEED_TROUGH_POS.x + randRange(4, 24), RANCH_BOUNDS.minX, RANCH_BOUNDS.maxX),
-    targetY: clamp(RANCH_BOUNDS.minY + randRange(2, 12), RANCH_BOUNDS.minY, RANCH_BOUNDS.maxY),
+    targetY: clamp(FEED_TROUGH_POS.y + randRange(6, 18), RANCH_BOUNDS.minY, RANCH_BOUNDS.maxY),
     bubble: 'hungry',
     bubbleText: `${FEED_OPTION_MAP[feedId].shortName}だー！`,
     bubbleTimer: 3.5,
@@ -489,7 +489,7 @@ export function startTrainAction(partner: Partner, stat: StatKey): Partner {
     actionProgress: 0,
     actionDuration: ACTION_DURATIONS.train,
     targetX: clamp(TRAIN_POST_POS.x + randRange(-24, -4), RANCH_BOUNDS.minX, RANCH_BOUNDS.maxX),
-    targetY: clamp(RANCH_BOUNDS.minY + randRange(2, 14), RANCH_BOUNDS.minY, RANCH_BOUNDS.maxY),
+    targetY: clamp(TRAIN_POST_POS.y + randRange(6, 18), RANCH_BOUNDS.minY, RANCH_BOUNDS.maxY),
     trainingIntervention: {
       shouldTrigger,
       triggerProgress,
@@ -622,7 +622,7 @@ export function startPetAction(
   const particles: RanchParticle[] = Array.from({ length: 5 }, (_, i) => ({
     id: uid('pt'),
     x: partner.x + randRange(-12, 12),
-    y: partner.y - 98 - i * 8,
+    y: partner.y - 18 - i * 2,
     vx: randRange(-12, 12),
     vy: randRange(-24, -12),
     color: '#ff7096',
@@ -638,7 +638,7 @@ export function startPetAction(
     floatingText: {
       id: uid('ft'),
       x: partner.x,
-      y: partner.y - 128,
+      y: partner.y - 34,
       text: gotDailyBonus
         ? `なでなで♪ 絆+${bondGain} 機嫌+${moodGain}`
         : 'なでなで♪（今日の絆ボーナス済み）',
@@ -1079,7 +1079,7 @@ export function stepPartnerTick(
         floatingTexts.push({
           id: uid('ft'),
           x: p.x,
-          y: p.y - 128,
+          y: p.y - 36,
           text: isFav
             ? `大好物！おなか+${feed.hungerGain} 絆+${bondUp}${statText}`
             : `おなか+${feed.hungerGain} 絆+${bondUp}${statText}`,
@@ -1132,7 +1132,7 @@ export function stepPartnerTick(
         floatingTexts.push({
           id: uid('ft'),
           x: p.x,
-          y: p.y - 128,
+          y: p.y - 36,
           text:
             actualGain > 0
               ? `${STAT_LABELS[statKey]}+${actualGain} 疲労+${fatigueDelta} 絆+${bondUp}`
@@ -1169,7 +1169,7 @@ export function stepPartnerTick(
         floatingTexts.push({
           id: uid('ft'),
           x: p.x,
-          y: p.y - 128,
+          y: p.y - 36,
           text: isFav
             ? `お気に入り！機嫌+${moodUp} 絆+${bondUp}${statText}`
             : `機嫌+${moodUp} 絆+${bondUp}${statText}`,
@@ -1192,7 +1192,7 @@ export function stepPartnerTick(
         floatingTexts.push({
           id: uid('ft'),
           x: p.x,
-          y: p.y - 128,
+          y: p.y - 36,
           text: 'ぴかぴか！清潔+65 絆+3',
           color: '#8ee8ff',
           life: 0,
@@ -1227,7 +1227,7 @@ export function stepPartnerTick(
         floatingTexts.push({
           id: uid('ft'),
           x: p.x,
-          y: p.y - 128,
+          y: p.y - 36,
           text: '病気がなおった！絆+5',
           color: '#7ef09c',
           life: 0,
@@ -1248,7 +1248,7 @@ export function stepPartnerTick(
         floatingTexts.push({
           id: uid('ft'),
           x: p.x,
-          y: p.y - 128,
+          y: p.y - 36,
           text: `すっきり！疲労-${Math.round(recover)} 機嫌+10`,
           color: '#8ef0c0',
           life: 0,

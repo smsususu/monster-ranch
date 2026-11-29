@@ -59,9 +59,12 @@ export function StartScreen({
           <button
             type="button"
             onClick={onToggleMute}
-            className="min-h-[36px] px-3 py-1 text-xs rpg-btn whitespace-nowrap"
+            className="min-h-[36px] px-3 py-1 text-xs rpg-btn flex items-center gap-1.5 whitespace-nowrap"
+            aria-label={muted ? '音声ミュートを解除' : '音声をミュート'}
+            aria-pressed={muted}
           >
-            {muted ? '効果音：OFF' : '効果音：ON'}
+            <PixelIconCanvas icon={muted ? 'sound_off' : 'sound_on'} pixelSize={2} />
+            <span>{muted ? '音声：OFF' : '音声：ON'}</span>
           </button>
         </div>
 

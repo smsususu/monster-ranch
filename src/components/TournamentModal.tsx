@@ -29,6 +29,8 @@ import { PixelIconCanvas } from './PixelSpriteCanvas';
 interface TournamentModalProps {
   battle: BattleState;
   partnerBond: number;
+  muted: boolean;
+  onToggleMute: () => void;
   onStartBattle: () => void;
   onSelectCommand: (command: BattleCommand) => void;
   onSelectSkill: (skillId: string) => void;
@@ -596,6 +598,8 @@ function renderFighterSprite(
 export const TournamentModal = memo(function TournamentModal({
   battle,
   partnerBond,
+  muted,
+  onToggleMute,
   onStartBattle,
   onSelectCommand,
   onSelectSkill,
@@ -641,9 +645,9 @@ export const TournamentModal = memo(function TournamentModal({
     if (playOutcomeSfx && !rt.finishedFanfarePlayed) {
       rt.finishedFanfarePlayed = true;
       if (cur.phase === 'victory') {
-        retroSfx.reveal(1);
+        retroSfx.battleVictory();
       } else if (cur.phase === 'defeat') {
-        retroSfx.rest();
+        retroSfx.battleDefeat();
       }
     }
   }, []);
@@ -1078,9 +1082,23 @@ export const TournamentModal = memo(function TournamentModal({
               </div>
             </div>
           </div>
-          <span className="text-xs font-bold text-[#ffd866] shrink-0 tabular-nums px-1.5 py-0.5 bg-[#1b1814] border border-[#6e6450]">
-            TURN {battle.turn}
-          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-xs font-bold text-[#ffd866] tabular-nums px-1.5 py-0.5 bg-[#1b1814] border border-[#6e6450]">
+              TURN {battle.turn}
+            </span>
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className={`min-h-[28px] px-1.5 py-0.5 text-xs flex items-center justify-center ${
+                muted ? 'rpg-btn opacity-80' : 'rpg-btn'
+              }`}
+              aria-label={muted ? '音声ミュートを解除' : '音声をミュート'}
+              aria-pressed={muted}
+              title={muted ? '音声：OFF（クリックでON）' : '音声：ON（クリックでミュート）'}
+            >
+              <PixelIconCanvas icon={muted ? 'sound_off' : 'sound_on'} pixelSize={2} />
+            </button>
+          </div>
         </div>
 
         {/* Dedicated Stadium Arena Canvas (Tap anywhere to fast-forward while animating!) */}

@@ -891,12 +891,40 @@ export type PixelIconKey =
   | 'medal'
   | 'shop'
   | 'walk'
-  | 'ribbon';
+  | 'ribbon'
+  | 'sound_on'
+  | 'sound_off';
 
 export const PIXEL_ICONS: Record<
   PixelIconKey,
   { grid: string[]; palette: PixelPalette }
 > = {
+  sound_on: {
+    grid: [
+      '...OO...',
+      '..OAAO.W',
+      'OOAAAO..',
+      'OAAAAOW.',
+      'OAAAAOW.',
+      'OOAAAO..',
+      '..OAAO.W',
+      '...OO...',
+    ],
+    palette: { O: '#1c1812', A: '#f5eed9', W: '#ffd866' },
+  },
+  sound_off: {
+    grid: [
+      '...OO...',
+      '..OAAO..',
+      'OOAAAOR.',
+      'OAAAAO.R',
+      'OAAAAOR.',
+      'OOAAAO.R',
+      '..OAAO..',
+      '...OO...',
+    ],
+    palette: { O: '#1c1812', A: '#b0a695', R: '#ff7066' },
+  },
   hungry: {
     grid: [
       '..OOOO..',

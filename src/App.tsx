@@ -89,7 +89,11 @@ import {
   startWashAction,
   stepPartnerTick,
 } from './utils/simulation';
-import { retroSfx } from './utils/sound';
+import {
+  loadSavedMutePreference,
+  retroSfx,
+  saveMutePreference,
+} from './utils/sound';
 import {
   clearSavedGame,
   hasSeenOnboarding,
@@ -302,7 +306,9 @@ export function App() {
   const [countdownSec, setCountdownSec] = useState<number>(SEASON_DURATION_SECONDS);
   const [coins, setCoins] = useState(INITIAL_COINS);
   const [speed, setSpeed] = useState<GameSpeed>(1);
-  const [muted, setMuted] = useState<boolean>(() => savedSnapshot?.muted ?? false);
+  const [muted, setMuted] = useState<boolean>(() =>
+    loadSavedMutePreference(savedSnapshot?.muted ?? false)
+  );
   const [equipment, setEquipment] = useState<EquipmentLevels>(DEFAULT_EQUIPMENT);
   const [ladderProgress, setLadderProgress] = useState(0);
   const [isGrandChampion, setIsGrandChampion] = useState(false);
@@ -433,8 +439,36 @@ export function App() {
   };
 
   useEffect(() => {
-    retroSfx.muted = muted;
+    retroSfx.setMuted(muted);
   }, [muted]);
+
+  // Browser autoplay compliance: unlock audio on first user tap/key press & pause BGM when tab hidden
+  useEffect(() => {
+    const handleFirstInteraction = () => {
+      retroSfx.unlock();
+      window.removeEventListener('pointerdown', handleFirstInteraction, true);
+      window.removeEventListener('keydown', handleFirstInteraction, true);
+    };
+    window.addEventListener('pointerdown', handleFirstInteraction, true);
+    window.addEventListener('keydown', handleFirstInteraction, true);
+
+    const handleVisibility = () => {
+      retroSfx.setVisibilityPaused(document.hidden);
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction, true);
+      window.removeEventListener('keydown', handleFirstInteraction, true);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
+  // Switch BGM automatically between calm (Title / Customize / Ranch / Walk) and battle (Arena)
+  const inBattleArena = Boolean(activeBattle);
+  useEffect(() => {
+    retroSfx.setBgmTrack(inBattleArena ? 'battle' : 'calm');
+  }, [inBattleArena]);
 
   const showAchToast = useCallback((text: string) => {
     setAchievementToast(text);
@@ -665,7 +699,8 @@ export function App() {
       setCoins(payload.coins);
       setSpeed(payload.speed);
       setMuted(payload.muted);
-      retroSfx.muted = payload.muted;
+      retroSfx.setMuted(payload.muted);
+      saveMutePreference(payload.muted);
       setEquipment(payload.equipment);
       setLadderProgress(payload.ladderProgress);
       setIsGrandChampion(payload.isGrandChampion);
@@ -967,7 +1002,7 @@ export function App() {
           else if (tick.completedAction === 'washing') retroSfx.wash();
           else if (tick.completedAction === 'curing') retroSfx.cure();
           else if (tick.completedAction === 'playing') retroSfx.pet();
-          else if (tick.completedAction === 'resting') retroSfx.select();
+          else if (tick.completedAction === 'resting') retroSfx.rest();
 
           let nextCounters = s.statsCounters;
           if (tick.completedFavFeed) {
@@ -2440,8 +2475,12 @@ export function App() {
   const handleToggleMute = useCallback(() => {
     const next = !stateRef.current.muted;
     setMuted(next);
-    retroSfx.muted = next;
-    if (!next) retroSfx.select();
+    retroSfx.setMuted(next);
+    saveMutePreference(next);
+    if (!next) {
+      retroSfx.unlock();
+      retroSfx.select();
+    }
     if (stateRef.current.screen === 'RANCH') {
       scheduleSave({ muted: next });
     }
@@ -2555,6 +2594,8 @@ export function App() {
     return (
       <Suspense fallback={null}>
         <PartnerCustomizeScreen
+          muted={muted}
+          onToggleMute={handleToggleMute}
           onBack={() => {
             if (hatchMode === 'additional' && partner) {
               setHatchMode('fresh');
@@ -2599,11 +2640,13 @@ export function App() {
           coins={coins}
           countdownSec={countdownSec}
           speed={speed}
+          muted={muted}
           isGrandChampion={isGrandChampion}
           hasUnreadRivalLetter={hasUnreadRivalLetter}
           onEnterTournamentEarly={handleEnterTournamentEarly}
           onOpenLadder={handleOpenLadder}
           onCycleSpeed={handleCycleSpeed}
+          onToggleMute={handleToggleMute}
           onOpenSettings={handleOpenSettings}
         />
 
@@ -2820,6 +2863,8 @@ export function App() {
             partner={partner}
             session={walkSession}
             walkBestDepth={walkBestDepth}
+            muted={muted}
+            onToggleMute={handleToggleMute}
             onStepForward={handleWalkStepForward}
             onReturnHome={handleCloseWalk}
           />
@@ -2875,6 +2920,8 @@ export function App() {
           <TournamentModal
             battle={activeBattle}
             partnerBond={partner.bond}
+            muted={muted}
+            onToggleMute={handleToggleMute}
             onStartBattle={handleStartBattleCommandPhase}
             onSelectCommand={handleBattleCommand}
             onSelectSkill={handleSelectBattleSkill}

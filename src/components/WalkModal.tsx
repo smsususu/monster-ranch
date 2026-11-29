@@ -7,6 +7,8 @@ interface WalkModalProps {
   partner: Partner;
   session: WalkSessionState;
   walkBestDepth: number;
+  muted: boolean;
+  onToggleMute: () => void;
   onStepForward: () => void;
   onReturnHome: () => void;
 }
@@ -42,6 +44,8 @@ export const WalkModal = memo(function WalkModal({
   partner,
   session,
   walkBestDepth,
+  muted,
+  onToggleMute,
   onStepForward,
   onReturnHome,
 }: WalkModalProps) {
@@ -66,16 +70,30 @@ export const WalkModal = memo(function WalkModal({
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              retroSfx.select();
-              onReturnHome();
-            }}
-            className="min-h-[36px] px-3 py-1 text-xs rpg-btn whitespace-nowrap shrink-0"
-          >
-            牧場へ戻る
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className={`min-h-[36px] px-2 py-1 text-xs flex items-center justify-center ${
+                muted ? 'rpg-btn opacity-80' : 'rpg-btn'
+              }`}
+              aria-label={muted ? '音声ミュートを解除' : '音声をミュート'}
+              aria-pressed={muted}
+              title={muted ? '音声：OFF（クリックでON）' : '音声：ON（クリックでミュート）'}
+            >
+              <PixelIconCanvas icon={muted ? 'sound_off' : 'sound_on'} pixelSize={2} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                retroSfx.select();
+                onReturnHome();
+              }}
+              className="min-h-[36px] px-3 py-1 text-xs rpg-btn whitespace-nowrap shrink-0"
+            >
+              牧場へ戻る
+            </button>
+          </div>
         </div>
 
         {/* Walking Scenic Strip */}
