@@ -6,7 +6,7 @@ export interface DecorationItemDef {
   price: number;
   moodBonusOnPlace: number;
   description: string;
-  /** Coordinates on the 640x400 ranch canvas */
+  /** Coordinates on the 640x640 ranch canvas */
   x: number;
   y: number;
 }
@@ -19,7 +19,7 @@ export const RANCH_DECORATIONS: DecorationItemDef[] = [
     moodBonusOnPlace: 4,
     description: '牧場のすみに咲く色とりどりの花だん。眺めるだけで機嫌が少しアップ。',
     x: 68,
-    y: 266,
+    y: 420,
   },
   {
     id: 'lantern',
@@ -28,7 +28,7 @@ export const RANCH_DECORATIONS: DecorationItemDef[] = [
     moodBonusOnPlace: 5,
     description: 'あたたかく灯るレトロな木製ランタン。牧場がやさしい雰囲気に。',
     x: 222,
-    y: 112,
+    y: 124,
   },
   {
     id: 'windmill',
@@ -37,7 +37,7 @@ export const RANCH_DECORATIONS: DecorationItemDef[] = [
     moodBonusOnPlace: 6,
     description: 'そよ風でくるくる回るカラフルなかざぐるま。パートナーも興味津々。',
     x: 564,
-    y: 204,
+    y: 280,
   },
   {
     id: 'bench',
@@ -46,7 +46,7 @@ export const RANCH_DECORATIONS: DecorationItemDef[] = [
     moodBonusOnPlace: 6,
     description: 'おうちの子とも並んで休めるぬくもりのベンチ。',
     x: 520,
-    y: 306,
+    y: 496,
   },
   {
     id: 'fountain',
@@ -55,7 +55,7 @@ export const RANCH_DECORATIONS: DecorationItemDef[] = [
     moodBonusOnPlace: 8,
     description: 'きらきら水がはずむ石づくりの噴水。爽やかな気分になれる。',
     x: 318,
-    y: 122,
+    y: 140,
   },
   {
     id: 'arch',
@@ -64,7 +64,7 @@ export const RANCH_DECORATIONS: DecorationItemDef[] = [
     moodBonusOnPlace: 10,
     description: '牧場の入口を飾る華やかな花アーチ。みんなが集まる自慢の目印。',
     x: 320,
-    y: 332,
+    y: 572,
   },
 ];
 

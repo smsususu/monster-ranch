@@ -52,32 +52,36 @@ const CANVAS_HEIGHT = RANCH_HEIGHT * RENDER_SCALE;
 const GRASS_TUFTS = [
   { x: 46, y: 140, tone: 'dark' as const },
   { x: 102, y: 248, tone: 'dark' as const },
-  { x: 174, y: 304, tone: 'light' as const },
+  { x: 174, y: 318, tone: 'light' as const },
   { x: 234, y: 168, tone: 'dark' as const },
   { x: 298, y: 132, tone: 'light' as const },
   { x: 356, y: 236, tone: 'dark' as const },
-  { x: 408, y: 310, tone: 'light' as const },
+  { x: 408, y: 332, tone: 'light' as const },
   { x: 478, y: 266, tone: 'dark' as const },
   { x: 548, y: 196, tone: 'dark' as const },
-  { x: 564, y: 314, tone: 'light' as const },
-  { x: 76, y: 320, tone: 'light' as const },
-  { x: 264, y: 294, tone: 'dark' as const },
+  { x: 564, y: 356, tone: 'light' as const },
+  { x: 76, y: 392, tone: 'light' as const },
+  { x: 264, y: 374, tone: 'dark' as const },
   { x: 384, y: 158, tone: 'dark' as const },
-  { x: 522, y: 280, tone: 'light' as const },
-  { x: 142, y: 214, tone: 'light' as const },
-  { x: 318, y: 204, tone: 'light' as const },
-  { x: 444, y: 214, tone: 'dark' as const },
-  { x: 210, y: 268, tone: 'light' as const },
+  { x: 522, y: 420, tone: 'light' as const },
+  { x: 142, y: 468, tone: 'light' as const },
+  { x: 318, y: 446, tone: 'light' as const },
+  { x: 444, y: 486, tone: 'dark' as const },
+  { x: 210, y: 528, tone: 'light' as const },
+  { x: 92, y: 542, tone: 'dark' as const },
+  { x: 542, y: 536, tone: 'dark' as const },
 ];
 
 const FLOWERS = [
   { x: 72, y: 196, petal: '#d9d0a0' },
-  { x: 216, y: 326, petal: '#d6cfc2' },
-  { x: 438, y: 326, petal: '#cfa097' },
+  { x: 216, y: 352, petal: '#d6cfc2' },
+  { x: 438, y: 344, petal: '#cfa097' },
   { x: 552, y: 238, petal: '#d9d0a0' },
   { x: 328, y: 148, petal: '#d6cfc2' },
-  { x: 128, y: 296, petal: '#cfa097' },
-  { x: 492, y: 344, petal: '#d6cfc2' },
+  { x: 128, y: 444, petal: '#cfa097' },
+  { x: 492, y: 464, petal: '#d6cfc2' },
+  { x: 86, y: 556, petal: '#d9d0a0' },
+  { x: 548, y: 552, petal: '#cfa097' },
 ];
 
 const PEBBLES = [
@@ -87,9 +91,9 @@ const PEBBLES = [
   { x: 454, y: 146 },
   { x: 518, y: 164 },
   { x: 486, y: 178 },
-  { x: 300, y: 356 },
-  { x: 334, y: 374 },
-  { x: 312, y: 388 },
+  { x: 300, y: 582 },
+  { x: 334, y: 604 },
+  { x: 312, y: 622 },
 ];
 
 // Cached static offscreen layers so 400+ background fillRect calls run only ONCE.
@@ -118,7 +122,7 @@ function getSouthFenceCanvas(): HTMLCanvasElement {
   const ctx = off.getContext('2d');
   if (ctx) {
     ctx.imageSmoothingEnabled = false;
-    drawHorizontalFence(ctx, 20, CANVAS_WIDTH - 20, 360, 280, 360);
+    drawHorizontalFence(ctx, 20, CANVAS_WIDTH - 20, CANVAS_HEIGHT - 40, 280, 360);
   }
   cachedSouthFence = off;
   return off;
@@ -169,14 +173,20 @@ function drawRanchBackground(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = '#5b6f4b';
   ctx.fillRect(20, 92, CANVAS_WIDTH - 40, 8);
 
-  drawRoundedDirtPatch(ctx, 82, 118, 134, 72);
-  drawRoundedDirtPatch(ctx, 434, 122, 122, 70);
+  drawRoundedDirtPatch(ctx, 82, 124, 134, 72);
+  drawRoundedDirtPatch(ctx, 434, 126, 122, 70);
+  // Subtle warm foreground meadow clearing for the enlarged partner
+  ctx.fillStyle = '#71885f';
+  ctx.fillRect(68, 356, CANVAS_WIDTH - 136, 196);
+  ctx.fillStyle = '#789065';
+  ctx.fillRect(92, 376, CANVAS_WIDTH - 184, 156);
+
   ctx.fillStyle = '#8b7d65';
-  ctx.fillRect(280, 332, 80, 68);
+  ctx.fillRect(280, CANVAS_HEIGHT - 68, 80, 68);
   ctx.fillStyle = '#9a8b72';
-  ctx.fillRect(286, 336, 68, 64);
+  ctx.fillRect(286, CANVAS_HEIGHT - 64, 68, 64);
   ctx.fillStyle = '#a4957c';
-  ctx.fillRect(294, 342, 52, 54);
+  ctx.fillRect(294, CANVAS_HEIGHT - 58, 52, 54);
 
   for (const pb of PEBBLES) {
     ctx.fillStyle = '#756852';
@@ -210,8 +220,8 @@ function drawRanchBackground(ctx: CanvasRenderingContext2D) {
   drawHorizontalFence(ctx, 20, CANVAS_WIDTH - 20, 68);
   drawFeedingTrough(ctx, FEED_TROUGH_POS.x * RENDER_SCALE, FEED_TROUGH_POS.y * RENDER_SCALE);
   drawTrainingPost(ctx, TRAIN_POST_POS.x * RENDER_SCALE, TRAIN_POST_POS.y * RENDER_SCALE);
-  drawVerticalFence(ctx, 20, 68, 368);
-  drawVerticalFence(ctx, CANVAS_WIDTH - 32, 68, 368);
+  drawVerticalFence(ctx, 20, 68, CANVAS_HEIGHT - 32);
+  drawVerticalFence(ctx, CANVAS_WIDTH - 32, 68, CANVAS_HEIGHT - 32);
 }
 
 function drawRoundedDirtPatch(
@@ -645,45 +655,45 @@ export const RanchCanvas = memo(function RanchCanvas({
         const visibleHome = curHome.slice(0, 6);
         for (let idx = 0; idx < visibleHome.length; idx++) {
           const hp = visibleHome[idx];
-          const laneY = 92 + (idx % 2) * 14;
-          const speed = 14 + (idx % 3) * 4;
+          const laneY = 110 + (idx % 2) * 26;
+          const speed = 16 + (idx % 3) * 4;
           const span = 420;
           const phase = (nowSec * speed + idx * 95) % (span * 2);
           const goingRight = phase < span;
           const hx = Math.round(108 + (goingRight ? phase : span * 2 - phase));
-          const hy = laneY + Math.round(Math.sin(nowSec * 2.2 + idx * 1.7) * 2);
+          const hy = laneY + Math.round(Math.sin(nowSec * 2.2 + idx * 1.7) * 3);
           const hPose: SpritePose = Math.floor(nowSec * 2.4 + idx) % 2 === 0 ? 'walk1' : 'walk2';
 
           ctx.fillStyle = 'rgba(32, 42, 26, 0.26)';
-          ctx.fillRect(hx - 11, hy + 26, 22, 6);
+          ctx.fillRect(hx - 20, hy + 52, 40, 10);
 
           const hGrid = getPartnerSpriteGrid(hp.formId, hPose, hp.pattern, hp.bodyShape ?? 'round');
           const hPal = getPartnerPalette(hp.bodyColor, hp.pattern, false, hp.formId);
-          drawPixelSprite(ctx, hGrid, hPal, hx - 16, hy, 1, !goingRight);
+          drawPixelSprite(ctx, hGrid, hPal, hx - 32, hy, 2, !goingRight);
           if (hp.equippedAccessory) {
-            drawAccessoryOverlay(ctx, hp.equippedAccessory, hx - 16, hy, 1, !goingRight);
+            drawAccessoryOverlay(ctx, hp.equippedAccessory, hx - 32, hy, 2, !goingRight);
           }
         }
       }
 
       const mx = Math.round(partner.x * RENDER_SCALE);
       const my = Math.round(partner.y * RENDER_SCALE);
-      const partnerPixelSize = 4;
-      const spriteDisplayPx = MONSTER_SPRITE_SIZE * partnerPixelSize;
+      const partnerPixelSize = 14;
+      const spriteDisplayPx = MONSTER_SPRITE_SIZE * partnerPixelSize; // 32 * 14 = 448px (~70% of 640px canvas, ~40% of screen height)
 
-      // Ground shadow scaled for prominent 128x128 foreground partner
-      ctx.fillStyle = 'rgba(32, 42, 26, 0.36)';
-      ctx.fillRect(mx - 42, my - 4, 84, 14);
-      ctx.fillRect(mx - 34, my - 7, 68, 20);
+      // Ground shadow scaled proportionally for 448px foreground partner
+      ctx.fillStyle = 'rgba(32, 42, 26, 0.34)';
+      ctx.fillRect(mx - 128, my - 10, 256, 26);
+      ctx.fillRect(mx - 104, my - 16, 208, 38);
 
       const hopY =
         (partner.activity === 'training' || partner.activity === 'playing') &&
         partner.animFrame === 0
-          ? -10
+          ? -18
           : partner.activity === 'petting' && partner.animFrame === 1
-            ? -8
+            ? -14
             : partner.activity === 'walking' && partner.animFrame === 1
-              ? -4
+              ? -7
               : 0;
 
       const pose = getPartnerPose(partner);
@@ -700,7 +710,7 @@ export const RanchCanvas = memo(function RanchCanvas({
         partner.formId
       );
       const spriteDrawX = mx - spriteDisplayPx / 2;
-      const spriteDrawY = my - 114 + hopY;
+      const spriteDrawY = my - 394 + hopY;
       drawPixelSprite(
         ctx,
         grid,
@@ -722,20 +732,20 @@ export const RanchCanvas = memo(function RanchCanvas({
       }
 
       if (partner.activity === 'resting') {
-        const zY = my - 92 - (partner.animFrame === 1 ? 8 : 0);
-        const zX = mx + 44 + (partner.animFrame === 1 ? 6 : 0);
+        const zY = Math.max(24, my - 292 - (partner.animFrame === 1 ? 12 : 0));
+        const zX = Math.min(CANVAS_WIDTH - 24, mx + 132 + (partner.animFrame === 1 ? 10 : 0));
         drawSleepBadge(ctx, zX, zY, partner.animFrame === 1 ? 'Z' : 'z');
       }
 
       if (partner.actionDuration > 0 && partner.activity !== 'petting') {
         const pct = Math.max(0, Math.min(1, partner.actionProgress / partner.actionDuration));
-        const barW = 76;
+        const barW = 136;
         const barX = mx - barW / 2;
-        const barY = my + 12;
+        const barY = Math.min(CANVAS_HEIGHT - 44, my + 12);
         ctx.fillStyle = '#1b1712';
-        ctx.fillRect(barX - 2, barY - 2, barW + 4, 10);
+        ctx.fillRect(barX - 2, barY - 2, barW + 4, 14);
         ctx.fillStyle = '#3d372e';
-        ctx.fillRect(barX, barY, barW, 6);
+        ctx.fillRect(barX, barY, barW, 10);
         ctx.fillStyle =
           partner.activity === 'training'
             ? '#f5cb4d'
@@ -746,7 +756,7 @@ export const RanchCanvas = memo(function RanchCanvas({
                 : partner.activity === 'washing'
                   ? '#7ce0ff'
                   : '#79d698';
-        ctx.fillRect(barX, barY, Math.round(barW * pct), 6);
+        ctx.fillRect(barX, barY, Math.round(barW * pct), 10);
       }
 
       // Speech bubble (isolated inside Canvas, zero React re-renders)
@@ -772,10 +782,11 @@ export const RanchCanvas = memo(function RanchCanvas({
       }
 
       if (displayBubble !== 'none') {
-        drawSpeechBubble(ctx, mx, my - 116 + hopY, displayBubble, displayText);
+        const bubbleBottomY = Math.max(38, my - 344 + hopY);
+        drawSpeechBubble(ctx, mx, bubbleBottomY, displayBubble, displayText);
       }
 
-      const labelY = partner.actionDuration > 0 && partner.activity !== 'petting' ? my + 26 : my + 14;
+      const labelY = partner.actionDuration > 0 && partner.activity !== 'petting' ? my + 30 : my + 16;
       drawSolidNameplate(ctx, mx, labelY, partner.name);
 
       // Cached foreground south fence & optional gate flower arch
@@ -842,15 +853,15 @@ export const RanchCanvas = memo(function RanchCanvas({
       const clickY = ((e.clientY - rect.top) / rect.height) * RANCH_HEIGHT;
 
       const dx = clickX - sim.partner.x;
-      const dy = clickY - (sim.partner.y - 26);
-      const hitPartner = Math.abs(dx) <= 44 && Math.abs(dy) <= 44;
+      const dy = clickY - (sim.partner.y - 96);
+      const hitPartner = Math.abs(dx) <= 92 && Math.abs(dy) <= 96;
       onTapRanch(clickX, clickY, hitPartner);
     },
     [liveSimRef, onTapRanch]
   );
 
   return (
-    <div className="rpg-window p-1 select-none flex-1 min-h-0 flex flex-col overflow-hidden">
+    <div className="rpg-window p-0.5 select-none flex-1 min-h-0 flex flex-col overflow-hidden">
       <div className="relative flex-1 min-h-0 w-full overflow-hidden border-2 border-[#3b2f1f] bg-[#44573b] flex items-center justify-center">
         <canvas
           ref={canvasRef}
