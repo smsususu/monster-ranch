@@ -89,6 +89,7 @@ import {
   startWashAction,
   stepPartnerTick,
 } from './utils/simulation';
+import { trackEvent } from './analytics';
 import {
   loadSavedMutePreference,
   retroSfx,
@@ -164,6 +165,9 @@ const GrowthEventModal = lazy(() =>
 );
 const GrandChampionModal = lazy(() =>
   import('./components/GrandChampionModal').then((m) => ({ default: m.GrandChampionModal }))
+);
+const HallOfFameModal = lazy(() =>
+  import('./components/HallOfFameModal').then((m) => ({ default: m.HallOfFameModal }))
 );
 const OnboardingModal = lazy(() =>
   import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
@@ -338,6 +342,7 @@ export function App() {
 
   // Transient UI-only states
   const [walkSession, setWalkSession] = useState<WalkSessionState | null>(null);
+  const [hallOfFamePartner, setHallOfFamePartner] = useState<Partner | null>(null);
   const [resumeNotice, setResumeNotice] = useState<string | null>(null);
   const [achievementToast, setAchievementToast] = useState<string | null>(null);
 
@@ -402,6 +407,7 @@ export function App() {
     legendBestStreak,
     walkBestDepth,
     walkSession,
+    hallOfFamePartner,
   });
 
   stateRef.current = {
@@ -436,6 +442,7 @@ export function App() {
     legendBestStreak,
     walkBestDepth,
     walkSession,
+    hallOfFamePartner,
   };
 
   useEffect(() => {
@@ -745,6 +752,7 @@ export function App() {
         s.activeBattle ||
         s.pendingGrowthEvent ||
         s.pendingChampionClear ||
+        s.hallOfFamePartner ||
         s.showOnboarding ||
         s.walkSession
       ) {
@@ -873,6 +881,7 @@ export function App() {
         s.activeBattle ||
         s.pendingGrowthEvent ||
         s.pendingChampionClear ||
+        s.hallOfFamePartner ||
         s.showOnboarding ||
         s.walkSession
       ) {
@@ -1173,6 +1182,8 @@ export function App() {
         let nextHome = s.homePartners;
         const currentPartner = liveSimRef.current?.partner ?? s.partner;
         if (currentPartner) {
+          const inductingNow =
+            currentPartner.stage === 'mature' && !currentPartner.isHallOfFame;
           const outgoing =
             currentPartner.stage === 'mature'
               ? archivePartnerForHome(
@@ -1191,6 +1202,9 @@ export function App() {
                   actionDuration: 0,
                   trainingIntervention: null,
                 };
+          if (inductingNow) {
+            trackEvent('game_over', { monster_name: outgoing.name });
+          }
           nextHome = [outgoing, ...s.homePartners.filter((hp) => hp.id !== outgoing.id)];
         }
 
@@ -1317,6 +1331,7 @@ export function App() {
       };
       saveGame(freshPayload);
       setSavedSnapshot(freshPayload);
+      trackEvent('game_start', { monster_name: newPartner.name });
 
       if (!hasSeenOnboarding()) {
         setShowOnboarding(true);
@@ -1343,9 +1358,38 @@ export function App() {
     ) {
       return;
     }
+
+    if (p.stage === 'mature') {
+      const wasHallOfFame = Boolean(p.isHallOfFame);
+      const curDay = liveClockRef.current.day;
+      const archived = archivePartnerForHome(p, s.season, curDay, s.isGrandChampion);
+      if (liveSimRef.current) {
+        liveSimRef.current.partner = archived;
+      }
+      syncUiMarkers(archived, curDay, liveClockRef.current.seasonTimeLeft);
+      setPartner(archived);
+      setActiveOverlay('none');
+      setHallOfFamePartner(archived);
+      saveImmediate({ partner: archived, activeOverlay: 'none' }, true);
+      if (!wasHallOfFame) {
+        trackEvent('game_over', { monster_name: archived.name });
+      }
+      return;
+    }
+
     setActiveOverlay('none');
     setHatchMode('additional');
     setScreen('HATCH');
+  }, [saveImmediate, syncUiMarkers]);
+
+  const handleProceedFromHallOfFameToHatch = useCallback(() => {
+    setHallOfFamePartner(null);
+    setHatchMode('additional');
+    setScreen('HATCH');
+  }, []);
+
+  const handleStayAfterHallOfFame = useCallback(() => {
+    setHallOfFamePartner(null);
   }, []);
 
   const handleSwapWithHomePartner = useCallback(
@@ -2363,6 +2407,7 @@ export function App() {
       });
     }
     if (achievedGrandChampionNow) {
+      trackEvent('game_clear', { monster_name: p.name });
       nextMemories.push({
         id: `mem_champ_${Date.now().toString(36)}`,
         dateLabel: today,
@@ -2913,6 +2958,14 @@ export function App() {
             partner={partner}
             clearedAt={championClearedAt ?? formatTodayLabel()}
             onContinuePlaying={handleConfirmChampionClear}
+          />
+        )}
+
+        {hallOfFamePartner && !activeBattle && (
+          <HallOfFameModal
+            partner={hallOfFamePartner}
+            onStartNewPartner={handleProceedFromHallOfFameToHatch}
+            onStayInRanch={handleStayAfterHallOfFame}
           />
         )}
 

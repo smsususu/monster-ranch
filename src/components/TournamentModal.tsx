@@ -23,6 +23,11 @@ import type {
   SpritePose,
 } from '../types/game';
 import { CHEER_BOND_COST, getSkillCompatibility } from '../utils/battle';
+import {
+  buildGrandPrixShareText,
+  buildTournamentWinShareText,
+  buildXShareUrl,
+} from '../utils/share';
 import { retroSfx } from '../utils/sound';
 import { PixelIconCanvas } from './PixelSpriteCanvas';
 
@@ -1344,22 +1349,43 @@ export const TournamentModal = memo(function TournamentModal({
           )}
 
           {isEnded && (
-            <button
-              type="button"
-              onClick={() => {
-                retroSfx.select();
-                onFinishBattle();
-              }}
-              className="w-full min-h-[46px] text-base rpg-btn-primary"
-            >
-              {mode === 'walk'
-                ? 'おさんぽ探索にもどる'
-                : mode === 'legend'
-                  ? 'レジェンド結果を受け取る'
-                  : battle.phase === 'victory'
-                    ? '賞金を受け取って牧場へもどる'
-                    : '牧場へもどって鍛え直す'}
-            </button>
+            <div className="space-y-1.5">
+              {battle.phase === 'victory' && mode === 'ladder' && (
+                <a
+                  href={buildXShareUrl(
+                    tournament.isGrandChampion
+                      ? buildGrandPrixShareText(player.name)
+                      : buildTournamentWinShareText(player.name, tournament.name)
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => retroSfx.select()}
+                  className="w-full min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-bold bg-[#15181e] hover:bg-[#232934] border-2 border-[#a8b3c2] text-[#fffbf0] flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span aria-hidden="true" className="font-pixel text-sm leading-none">
+                    𝕏
+                  </span>
+                  <span>結果をXでシェア</span>
+                </a>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  retroSfx.select();
+                  onFinishBattle();
+                }}
+                className="w-full min-h-[44px] text-base rpg-btn-primary"
+              >
+                {mode === 'walk'
+                  ? 'おさんぽ探索にもどる'
+                  : mode === 'legend'
+                    ? 'レジェンド結果を受け取る'
+                    : battle.phase === 'victory'
+                      ? '賞金を受け取って牧場へもどる'
+                      : '牧場へもどって鍛え直す'}
+              </button>
+            </div>
           )}
 
           {battle.phase === 'command' && (

@@ -140,13 +140,14 @@ export function HomeModal({
                     <button
                       type="button"
                       onClick={() => {
-                        retroSfx.hatch();
+                        if (isMature) retroSfx.growthUp();
+                        else retroSfx.hatch();
                         setConfirmArchive(false);
                         onArchiveAndHatchNew();
                       }}
                       className="min-h-[38px] text-xs rpg-btn-primary"
                     >
-                      おうちへ迎えて作成へ
+                      {isMature ? '殿堂入りを確定する' : 'おうちへ迎えて作成へ'}
                     </button>
                   </div>
                 </div>

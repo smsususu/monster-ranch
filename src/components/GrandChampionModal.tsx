@@ -1,5 +1,6 @@
 import { GRAND_CHAMPION_TITLE, PARTNER_FORMS } from '../data/gameData';
 import type { Partner } from '../types/game';
+import { buildGrandPrixShareText, buildXShareUrl } from '../utils/share';
 import { retroSfx } from '../utils/sound';
 import { PartnerSpriteCanvas, PixelIconCanvas } from './PixelSpriteCanvas';
 
@@ -15,6 +16,7 @@ export function GrandChampionModal({
   onContinuePlaying,
 }: GrandChampionModalProps) {
   const form = PARTNER_FORMS[partner.formId] ?? PARTNER_FORMS.baby;
+  const shareUrl = buildXShareUrl(buildGrandPrixShareText(partner.name));
 
   return (
     <div
@@ -64,16 +66,31 @@ export function GrandChampionModal({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            retroSfx.growthUp();
-            onContinuePlaying();
-          }}
-          className="w-full min-h-[48px] text-base rpg-btn-primary rpg-btn-guide shrink-0"
-        >
-          これからも牧場をつづける！
-        </button>
+        <div className="shrink-0 space-y-2">
+          <a
+            href={shareUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => retroSfx.select()}
+            className="w-full min-h-[42px] px-3 py-2 text-sm font-bold bg-[#15181e] hover:bg-[#232934] border-2 border-[#a8b3c2] text-[#fffbf0] flex items-center justify-center gap-2 transition-colors"
+          >
+            <span aria-hidden="true" className="font-pixel text-base leading-none">
+              𝕏
+            </span>
+            <span>結果をXでシェア</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => {
+              retroSfx.growthUp();
+              onContinuePlaying();
+            }}
+            className="w-full min-h-[48px] text-base rpg-btn-primary rpg-btn-guide"
+          >
+            これからも牧場をつづける！
+          </button>
+        </div>
       </div>
     </div>
   );
