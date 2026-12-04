@@ -1,4 +1,4 @@
-export const PUBLIC_GAME_URL = 'https://smsususu.github.io/monster-ranch/';
+import { PUBLIC_GAME_URL } from '../config/site';
 
 export function buildXShareUrl(text: string): string {
   const params = new URLSearchParams({
